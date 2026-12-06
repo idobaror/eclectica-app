@@ -167,6 +167,34 @@ function bindFollow(el, d) {
   });
 }
 
+// ----- שיתוף סרטונים + הודעה (טלפון בלבד: תפריט השיתוף של המכשיר) -----
+// הסרטונים יושבים באתר עצמו: videos/list.json = [{ "file": "x.mp4", "title": "..." }]
+// נטענים מראש כשמכינים את ההודעה — כי השיתוף חייב לקרות מיד אחרי הלחיצה.
+async function loadVideos() {
+  const list = await (await fetch('videos/list.json', { cache: 'no-cache' })).json();
+  return Promise.all(list.map(async v => {
+    const blob = await (await fetch('videos/' + encodeURIComponent(v.file))).blob();
+    return new File([blob], v.file, { type: /\.mov$/i.test(v.file) ? 'video/quicktime' : 'video/mp4' });
+  }));
+}
+function bindVideoShare(el, getText, onShared) {
+  const box = $('#ens-vid', el);
+  if (!box || !navigator.canShare || !navigator.share) return; // מחשב/דפדפן בלי שיתוף קבצים — רק הכפתורים הרגילים
+  box.innerHTML = '<p class="small muted">⏳ טוען סרטונים…</p>';
+  loadVideos().then(files => {
+    if (!files.length || !navigator.canShare({ files })) { box.innerHTML = ''; return; }
+    const mb = Math.round(files.reduce((s, f) => s + f.size, 0) / 1048576);
+    box.innerHTML = `<button class="btn wa block" id="ens-share" style="margin-top:8px">🎬 שתף בוואטסאפ עם ${files.length} סרטונים (${mb}MB)</button>
+      <p class="small muted" style="margin:6px 0 0">בוחרים את הצ'אט של הלקוח. ההודעה מועתקת גם ללוח — אם לא הופיעה, פשוט מדביקים.</p>`;
+    $('#ens-share', el).addEventListener('click', async () => {
+      const text = getText();
+      copyText(text);
+      try { await navigator.share({ files, text }); onShared(); }
+      catch (err) { if (err && err.name !== 'AbortError') toast('השיתוף נכשל: ' + err.message, 'bad'); }
+    });
+  }).catch(() => { box.innerHTML = ''; });
+}
+
 // ----- הודעת הרכבים -----
 function ensemblesCard(d) {
   return fold('🎻 פרטי הרכבים ומחירים', `<p class="small muted" style="margin-top:0">ההודעה הקבועה (עורכים בהגדרות). אפשר לשנות לפני השליחה.</p>
@@ -182,9 +210,11 @@ function bindEnsembles(el, d) {
       if (/\{שירים\}/.test(t.text)) songs = (await api('songs_link', { id: e.id })).url;
     } catch (err) { return toast(err.message, 'bad'); } finally { busy(false); }
     $('#ens-box', el).innerHTML = `<textarea id="ens-text" rows="12" style="margin-top:8px">${esc(fillTemplate(t.text, e, '', songs))}</textarea>
-      <div class="btn-row">${e.phone ? '<button class="btn wa" id="ens-wa">📲 שלח בוואטסאפ</button>' : ''}<button class="btn ghost" id="ens-copy">📋 העתק</button></div>`;
+      <div class="btn-row">${e.phone ? '<button class="btn wa" id="ens-wa">📲 שלח בוואטסאפ</button>' : ''}<button class="btn ghost" id="ens-copy">📋 העתק</button></div>
+      <div id="ens-vid"></div>`;
     $('#ens-load', el).hidden = true;
     const logSent = how => api('followup_add', { id: e.id, text: 'נשלחו פרטי הרכבים (' + how + ')', next: e.nextFollowUp || addDaysIso(todayIso(), 3) }).catch(() => {});
+    bindVideoShare(el, () => $('#ens-text', el).value, () => logSent('עם סרטונים').then(() => route()));
     if ($('#ens-wa', el)) $('#ens-wa', el).addEventListener('click', () => { window.open(waLink(e.phone, $('#ens-text', el).value), '_blank'); logSent('וואטסאפ').then(() => route()); });
     $('#ens-copy', el).addEventListener('click', async () => { toast(await copyText($('#ens-text', el).value) ? 'הועתק 📋' : 'לא הצלחתי להעתיק', 'ok'); logSent('הועתק'); });
   });
