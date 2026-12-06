@@ -168,20 +168,39 @@ function bindFollow(el, d) {
 }
 
 // ----- שיתוף סרטונים + הודעה (טלפון בלבד: תפריט השיתוף של המכשיר) -----
-// הסרטונים יושבים באתר עצמו: videos/list.json = [{ "file": "x.mp4", "title": "..." }]
-// נטענים מראש כשמכינים את ההודעה — כי השיתוף חייב לקרות מיד אחרי הלחיצה.
-async function loadVideos() {
-  const list = await (await fetch('videos/list.json', { cache: 'no-cache' })).json();
+// הסרטונים יושבים בתיקיית הדרייב של עידו (מעדכנים שם). כל סרטון יורד פעם אחת
+// ונשמר בטלפון עד שהקובץ בדרייב משתנה. נטענים מראש כשמכינים את ההודעה —
+// כי השיתוף חייב לקרות מיד אחרי הלחיצה.
+const VIDEO_CACHE = 'ecl-videos';
+async function loadVideos(onProgress) {
+  const list = (await api('videos_list')).filter(v => !v.tooBig);
+  const cache = window.caches ? await caches.open(VIDEO_CACHE) : null;
+  const keyOf = v => `/__videos/${v.id}/${v.version}`;
+  if (cache) { // ניקוי גרסאות ישנות/סרטונים שנמחקו
+    const keep = new Set(list.map(v => new URL(keyOf(v), location.href).href));
+    for (const req of await cache.keys()) if (!keep.has(req.url)) cache.delete(req);
+  }
+  let done = 0;
   return Promise.all(list.map(async v => {
-    const blob = await (await fetch('videos/' + encodeURIComponent(v.file))).blob();
-    return new File([blob], v.file, { type: /\.mov$/i.test(v.file) ? 'video/quicktime' : 'video/mp4' });
+    let blob = null;
+    const hit = cache && await cache.match(keyOf(v));
+    if (hit) blob = await hit.blob();
+    else {
+      const r = await api('video_get', { id: v.id });
+      const bin = atob(r.data), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      blob = new Blob([bytes], { type: r.mime });
+      if (cache) await cache.put(keyOf(v), new Response(blob, { headers: { 'Content-Type': r.mime } })).catch(() => {});
+    }
+    if (onProgress) onProgress(++done, list.length);
+    return new File([blob], v.name, { type: v.mime });
   }));
 }
 function bindVideoShare(el, getText, onShared) {
   const box = $('#ens-vid', el);
   if (!box || !navigator.canShare || !navigator.share) return; // מחשב/דפדפן בלי שיתוף קבצים — רק הכפתורים הרגילים
   box.innerHTML = '<p class="small muted">⏳ טוען סרטונים…</p>';
-  loadVideos().then(files => {
+  loadVideos((n, of) => { box.innerHTML = `<p class="small muted">⏳ טוען סרטונים… ${n}/${of}</p>`; }).then(files => {
     if (!files.length || !navigator.canShare({ files })) { box.innerHTML = ''; return; }
     const mb = Math.round(files.reduce((s, f) => s + f.size, 0) / 1048576);
     box.innerHTML = `<button class="btn wa block" id="ens-share" style="margin-top:8px">🎬 שתף בוואטסאפ עם ${files.length} סרטונים (${mb}MB)</button>
@@ -192,7 +211,7 @@ function bindVideoShare(el, getText, onShared) {
       try { await navigator.share({ files, text }); onShared(); }
       catch (err) { if (err && err.name !== 'AbortError') toast('השיתוף נכשל: ' + err.message, 'bad'); }
     });
-  }).catch(() => { box.innerHTML = ''; });
+  }).catch(err => { box.innerHTML = `<p class="small muted">🎬 הסרטונים לא נטענו: ${esc(err.message)}</p>`; });
 }
 
 // ----- הודעת הרכבים -----
