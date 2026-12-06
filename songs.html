@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>אקלקטיקה — בחירת שירים</title>
+  <meta property="og:title" content="אקלקטיקה — בחרו את השירים שלכם 🎶">
+  <meta property="og:description" content="הרפרטואר שלנו — סמנו מה אתם אוהבים">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=2">
+</head>
+<body>
+  <main class="pub songs-page"><div class="pub-card">
+    <div class="pub-head">
+      <div class="logo"><span>E</span><span>C</span><span>L</span><span>E</span><span>C</span><span>T</span><span>I</span><span>C</span><span>A</span></div>
+      <p id="sub">רגע…</p>
+    </div>
+    <div id="box"><div class="spinner"></div></div>
+  </div></main>
+  <div class="sp-bar" id="bar" hidden>
+    <span id="count">לא נבחרו שירים</span>
+    <button class="btn" id="send" disabled>שליחה</button>
+  </div>
+  <script src="config.js?v=2"></script>
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get('t') || '';
+      var box = document.getElementById('box'), sub = document.getElementById('sub'), bar = document.getElementById('bar');
+      var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+      var call = function (action, payload) {
+        return fetch(window.APP_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload }) })
+          .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
+      };
+      var dmy = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? (+m[3]) + '/' + (+m[2]) + '/' + m[1] : ''; };
+      // CSV אמיתי (שמות שירים עם פסיקים ומרכאות)
+      var parseCSV = function (text) {
+        var rows = [], row = [], cell = '', q = false;
+        for (var i = 0; i < text.length; i++) {
+          var c = text[i];
+          if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+          else if (c === '"') q = true;
+          else if (c === ',') { row.push(cell); cell = ''; }
+          else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+          else cell += c;
+        }
+        if (cell || row.length) { row.push(cell); rows.push(row); }
+        return rows;
+      };
+
+      var cats = [], selected = [], has = {}, data;
+      var toggle = function (s, on) {
+        if (on && !has[s]) { has[s] = true; selected.push(s); }
+        if (!on && has[s]) { delete has[s]; selected = selected.filter(function (x) { return x !== s; }); }
+        var n = selected.length;
+        document.getElementById('count').innerHTML = n ? 'נבחרו <b>' + n + '</b> שירים' : 'לא נבחרו שירים';
+        document.getElementById('send').disabled = !n && !data.selected.length;
+      };
+
+      var render = function (filter) {
+        var f = (filter || '').trim().toLowerCase(), html = '', shown = 0;
+        cats.forEach(function (c, ci) {
+          var list = f ? c.songs.filter(function (s) { return s.song.toLowerCase().indexOf(f) >= 0; }) : c.songs;
+          if (!list.length) return;
+          shown += list.length;
+          var picked = list.filter(function (s) { return has[s.song]; }).length;
+          html += '<details class="sp-cat"' + (f || picked ? ' open' : '') + '><summary><b>' + esc(c.name) + '</b><span class="small muted">' + list.length + ' שירים' +
+            (picked ? ' · <b class="sp-picked">' + picked + ' נבחרו</b>' : '') + '</span></summary><div class="sp-grid">' +
+            list.map(function (s) {
+              return '<label class="sp-song' + (has[s.song] ? ' on' : '') + '"><input type="checkbox" data-s="' + esc(s.song) + '"' + (has[s.song] ? ' checked' : '') + '>' +
+                (s.star ? '<span title="מומלץ">⭐</span>' : '') + '<span>' + esc(s.song) + '</span></label>';
+            }).join('') + '</div></details>';
+        });
+        document.getElementById('cats').innerHTML = html || '<p class="empty">לא מצאנו… אפשר לכתוב את השיר בהערות למטה</p>';
+      };
+
+      call('songs_get', { t: t }).then(function (d) {
+        data = d;
+        sub.textContent = 'האירוע של ' + d.eventName + (d.date ? ' · ' + dmy(d.date) : '') + ' — סמנו את השירים שאתם אוהבים 🎶';
+        return fetch('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(d.catalog) + '/export?format=csv').then(function (r) { if (!r.ok) throw new Error(); return r.text(); });
+      }).then(function (text) {
+        var byName = {};
+        parseCSV(text).slice(1).forEach(function (r) {
+          var cat = (r[0] || '').trim(), song = (r[1] || '').trim();
+          if (!cat || !song) return;
+          if (!byName[cat]) { byName[cat] = { name: cat, songs: [] }; cats.push(byName[cat]); }
+          byName[cat].songs.push({ song: song, star: (r[2] || '').indexOf('⭐') >= 0 });
+        });
+        var known = {};
+        cats.forEach(function (c) { c.songs.forEach(function (s) { known[s.song] = true; }); });
+        var extra = data.selected.filter(function (s) { return !known[s]; });
+        box.innerHTML = '<p class="small muted" style="margin-top:0">⭐ = מומלצים שלנו. אפשר לחזור לקישור ולעדכן בכל זמן.</p>' +
+          '<input id="q" type="search" placeholder="🔍 חיפוש שיר…">' +
+          '<div id="cats"></div>' +
+          '<label for="other" style="margin-top:14px">שירים נוספים שלא ברשימה (שיר בכל שורה)</label>' +
+          '<textarea id="other" rows="3" placeholder="למשל: השיר של החופה">' + esc(extra.join('\n')) + '</textarea>' +
+          '<p id="err" class="login-error" hidden></p>';
+        data.selected.forEach(function (s) { if (known[s]) toggle(s, true); });
+        toggle('', false);
+        render('');
+        bar.hidden = false;
+        var other = document.getElementById('other');
+        other.addEventListener('input', function () { document.getElementById('send').disabled = false; });
+        document.getElementById('q').addEventListener('input', function (e) { render(e.target.value); });
+        document.getElementById('cats').addEventListener('change', function (e) {
+          var cb = e.target; if (!cb.dataset || cb.dataset.s === undefined) return;
+          toggle(cb.dataset.s, cb.checked); cb.parentNode.classList.toggle('on', cb.checked);
+        });
+        document.getElementById('send').addEventListener('click', function () {
+          var btn = this, err = document.getElementById('err');
+          var songs = selected.concat(other.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean));
+          btn.disabled = true; err.hidden = true; btn.textContent = 'שולח…';
+          call('songs_submit', { t: t, songs: songs }).then(function (r) {
+            bar.hidden = true;
+            box.innerHTML = '<div class="done"><div class="big">🎶</div><h2>תודה! קיבלנו ' + r.count + ' שירים</h2><p class="muted">אפשר לחזור לקישור הזה ולעדכן בכל זמן</p></div>';
+            window.scrollTo(0, 0);
+          }).catch(function (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = 'שליחה'; });
+        });
+      }).catch(function (e) {
+        sub.textContent = '';
+        box.innerHTML = '<p class="login-error">' + esc(e && e.message ? e.message : 'לא הצלחנו לטעון את הרפרטואר — נסו לרענן') + '</p>';
+      });
+    })();
+  </script>
+</body>
+</html>

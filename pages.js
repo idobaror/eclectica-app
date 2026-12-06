@@ -176,8 +176,12 @@ function bindEnsembles(el, d) {
   const e = d.event;
   $('#ens-load', el).addEventListener('click', async () => {
     busy(true);
-    let t; try { t = await api('template_get', { id: 'ensembles' }); } catch (err) { return toast(err.message, 'bad'); } finally { busy(false); }
-    $('#ens-box', el).innerHTML = `<textarea id="ens-text" rows="12" style="margin-top:8px">${esc(fillTemplate(t.text, e))}</textarea>
+    let t, songs = '';
+    try {
+      t = await api('template_get', { id: 'ensembles' });
+      if (/\{שירים\}/.test(t.text)) songs = (await api('songs_link', { id: e.id })).url;
+    } catch (err) { return toast(err.message, 'bad'); } finally { busy(false); }
+    $('#ens-box', el).innerHTML = `<textarea id="ens-text" rows="12" style="margin-top:8px">${esc(fillTemplate(t.text, e, '', songs))}</textarea>
       <div class="btn-row">${e.phone ? '<button class="btn wa" id="ens-wa">📲 שלח בוואטסאפ</button>' : ''}<button class="btn ghost" id="ens-copy">📋 העתק</button></div>`;
     $('#ens-load', el).hidden = true;
     const logSent = how => api('followup_add', { id: e.id, text: 'נשלחו פרטי הרכבים (' + how + ')', next: e.nextFollowUp || addDaysIso(todayIso(), 3) }).catch(() => {});
@@ -274,7 +278,7 @@ function bindClient(el, d) {
   const e = d.event;
   const get = async () => { busy(true); try { return await api('client_link', { id: e.id }); } finally { busy(false); } };
   $('#cl-send', el).addEventListener('click', async () => {
-    try { const r = await get(); window.open(waLink(e.phone, fillTemplate(r.message, e, r.url)), '_blank'); } catch (err) { toast(err.message, 'bad'); }
+    try { const r = await get(); window.open(waLink(e.phone, fillTemplate(r.message, e, r.url, r.songsUrl)), '_blank'); } catch (err) { toast(err.message, 'bad'); }
   });
   $('#cl-copy', el).addEventListener('click', async () => {
     try { const r = await get(); toast(await copyText(r.url) ? 'הקישור הועתק 📋' : r.url, 'ok'); } catch (err) { toast(err.message, 'bad'); }
@@ -283,21 +287,38 @@ function bindClient(el, d) {
 
 // ----- שירים -----
 function songsList(e) { try { const a = JSON.parse(e.songs || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch (x) { return String(e.songs || '').split('\n').filter(Boolean); } }
+function clientSongsList(e) { try { const a = JSON.parse(e.clientSongs || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch (x) { return []; } }
 function songsCard(d) {
   const e = d.event, songs = songsList(e), edit = d.canEdit.indexOf('songs') >= 0;
-  if (!songs.length && !edit) return '';
-  return fold('🎵 רשימת שירים', `${songs.length ? `<ol style="margin:0;padding-inline-start:22px">${songs.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="empty">אין עדיין רשימה</p>'}
+  const picked = clientSongsList(e), inList = new Set(songs), missing = picked.filter(s => !inList.has(s));
+  const linkBtn = can('sales') && e.status !== 'נפל' ? '<div class="btn-row"><button class="btn ghost sm" id="sp-copy">🔗 העתק קישור לבחירת שירים</button></div>' : '';
+  if (!songs.length && !edit && !picked.length && !linkBtn) return '';
+  const clientPart = picked.length ? `<div style="margin-bottom:12px"><b class="small">🙋 הלקוח בחר (${picked.length})</b>
+      <div class="chips" style="margin-top:6px">${picked.map(s => `<span class="chip${inList.has(s) ? ' on' : ''}">${esc(s)}</span>`).join('')}</div>
+      ${edit && missing.length ? `<button class="btn secondary sm" id="sp-import" style="margin-top:8px">📥 הוסף לרשימה (${missing.length})</button>` : ''}</div>` : '';
+  return fold('🎵 רשימת שירים', `${clientPart}${songs.length ? `<ol style="margin:0;padding-inline-start:22px">${songs.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="empty">אין עדיין רשימה</p>'}
     ${edit ? `<details style="margin-top:8px"><summary class="small" style="cursor:pointer">✏️ עריכה</summary>
       <textarea id="songs-text" rows="10" placeholder="שיר בכל שורה, לפי הסדר">${esc(songs.join('\n'))}</textarea>
-      <button class="btn block" id="songs-save" style="margin-top:8px">שמור רשימה</button></details>` : ''}`, songs.length > 0, songs.length ? `<span class="badge teal">${songs.length}</span>` : '');
+      <button class="btn block" id="songs-save" style="margin-top:8px">שמור רשימה</button></details>` : ''}${linkBtn}`, songs.length > 0 || picked.length > 0,
+    (songs.length ? `<span class="badge teal">${songs.length}</span>` : '') + (missing.length ? ` <span class="badge warn">🙋 ${missing.length}</span>` : ''));
 }
 function bindSongs(el, d) {
-  const b = $('#songs-save', el);
-  if (!b) return;
-  b.addEventListener('click', async () => {
-    const list = $('#songs-text', el).value.split('\n').map(s => s.trim()).filter(Boolean);
+  const save = async list => {
     busy(true, 'שומר…');
     try { rerender(el, await api('event_update', { id: d.event.id, fields: { songs: JSON.stringify(list) } })); toast('הרשימה נשמרה ✅', 'ok'); }
+    catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  };
+  const b = $('#songs-save', el);
+  if (b) b.addEventListener('click', () => save($('#songs-text', el).value.split('\n').map(s => s.trim()).filter(Boolean)));
+  const imp = $('#sp-import', el);
+  if (imp) imp.addEventListener('click', () => {
+    const cur = songsList(d.event), have = new Set(cur);
+    save(cur.concat(clientSongsList(d.event).filter(s => !have.has(s))));
+  });
+  const cp = $('#sp-copy', el);
+  if (cp) cp.addEventListener('click', async () => {
+    busy(true);
+    try { const r = await api('songs_link', { id: d.event.id }); toast(await copyText(r.url) ? 'הקישור הועתק 📋' : r.url, 'ok'); }
     catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
   });
 }

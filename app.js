@@ -40,10 +40,10 @@ function waLink(phone, text) {
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
 // {שם} {שם_פרטי} {תאריך} {מיקום} {קישור}
-function fillTemplate(text, e, link) {
+function fillTemplate(text, e, link, songsLink) {
   const first = String(e.name || '').trim().split(/\s+/)[0] || '';
   return String(text || '').replace(/\{שם\}/g, e.name || '').replace(/\{שם_פרטי\}/g, first).replace(/\{תאריך\}/g, shortDate(e.date))
-    .replace(/\{מיקום\}/g, e.location || '').replace(/\{קישור\}/g, link || '');
+    .replace(/\{מיקום\}/g, e.location || '').replace(/\{קישור\}/g, link || '').replace(/\{שירים\}/g, songsLink || '');
 }
 
 // ---------- טעינה והודעות ----------
