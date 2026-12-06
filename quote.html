@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b2a6b">
+  <title>אקלקטיקה — הצעת מחיר</title>
+  <meta property="og:title" content="אקלקטיקה — הצעת המחיר שלכם">
+  <meta property="og:description" content="לצפייה ולאישור בחתימה דיגיטלית">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=3">
+</head>
+<body>
+  <main class="pub"><div class="pub-hero" role="img" aria-label="Eclectica"></div>
+    <div class="pub-card qd" id="box"><div class="spinner"></div></div>
+    <p class="pub-foot" id="biz">Eclectica · לאירוע של ה-LIVE</p>
+  </main>
+  <script src="config.js?v=3"></script>
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get('t') || '';
+      var box = document.getElementById('box');
+      var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+      var money = function (n) { return '₪' + Number(n || 0).toLocaleString('he-IL', { maximumFractionDigits: 2 }); };
+      var dmy = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+      var call = function (action, payload) {
+        return fetch(window.APP_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload }) })
+          .catch(function () { throw new Error('אין חיבור. בדקו אינטרנט ונסו שוב.'); })
+          .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
+      };
+
+      function render(d) {
+        document.getElementById('biz').textContent = d.business;
+        var info = [['לכבוד', d.to], ['תאריך האירוע', dmy(d.eventDate)], ['מיקום', d.location]].filter(function (x) { return x[1]; });
+        var html =
+          '<div class="qd-top"><img src="assets/logo-navy.png" alt="Eclectica — לאירוע של ה-LIVE">' +
+          '<div class="qd-title"><h1>הצעת מחיר</h1><p>מס\' ' + esc(d.number) + ' · ' + esc(String(d.created).split(' ')[0]) + '</p></div></div>' +
+          '<div class="qd-info">' + info.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>' +
+          '<div style="overflow-x:auto"><table class="qd-table"><thead><tr><th>פירוט</th><th>כמות</th><th>מחיר</th><th>סה"כ</th></tr></thead><tbody>' +
+          d.items.map(function (it) { return '<tr><td>' + esc(it.desc) + '</td><td>' + esc(it.qty) + '</td><td>' + money(it.price) + '</td><td>' + money(it.sum) + '</td></tr>'; }).join('') +
+          '</tbody></table></div>' +
+          '<div class="qd-sum"><div><span>סה"כ לפני מע"מ</span><span>' + money(d.subtotal) + '</span></div><div><span>מע"מ 18%</span><span>' + money(d.vat) + '</span></div>' +
+          '<div class="grand"><span>סה"כ לתשלום</span><span>' + money(d.total) + '</span></div></div>' +
+          (d.notes ? '<div class="qd-notes">' + esc(d.notes) + '</div>' : '') +
+          '<div class="qd-terms"><h3>תנאי ההזמנה</h3><ul>' + d.terms.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+          '<div class="qd-bank">פרטי תשלום: ' + esc(d.bank) + '</div>' +
+          '<p class="small muted">התנאים המלאים מופיעים <a href="' + esc(d.pdfUrl) + '" target="_blank">בקובץ ההצעה (PDF)</a>.</p></div>' +
+          '<div class="qd-sign" id="sign"></div>';
+        box.innerHTML = html;
+        var sign = document.getElementById('sign');
+        if (d.signed) {
+          sign.innerHTML = '<div class="qd-signed"><div class="seal">✓</div><h2 style="margin:0 0 4px">ההצעה אושרה ונחתמה</h2>' +
+            '<p class="muted" style="margin:0">נחתם ע"י ' + esc(d.signed.name) + ' · ' + esc(d.signed.at) + '</p>' +
+            '<div class="btn-row" style="justify-content:center">' + (d.signed.url ? '<a class="btn" href="' + esc(d.signed.url) + '" target="_blank">📄 ההצעה החתומה</a>' : '') + '</div>' +
+            '<p class="small muted">תודה! נהיה בקשר להמשך 🎶</p></div>';
+          return;
+        }
+        if (!d.canSign) { sign.innerHTML = '<p class="muted" style="text-align:center">לאישור ההצעה — דברו איתנו.</p>'; return; }
+        sign.innerHTML = '<h2>אישור וחתימה</h2><p class="small muted" style="margin-top:-4px">הכול מתאים? אפשר לאשר כאן, בלי להדפיס.</p>' +
+          '<label for="s-name">שם מלא</label><input id="s-name" maxlength="80" autocomplete="name">' +
+          '<label style="margin-top:14px">חתימה (באצבע או בעכבר)</label><canvas id="s-pad" width="700" height="240" class="sign-pad"></canvas>' +
+          '<button class="link-btn" id="s-clear" type="button" style="margin-top:6px">ניקוי חתימה</button>' +
+          '<label class="check" style="margin-top:14px"><input type="checkbox" id="s-agree"> קראתי את הצעת המחיר ואת תנאיה, ואני מאשר/ת אותה</label>' +
+          '<p id="s-err" class="login-error" hidden></p>' +
+          '<button class="btn block" id="s-send" style="margin-top:14px;padding:14px">✍️ אישור וחתימה</button>';
+
+        var pad = document.getElementById('s-pad'), ctx = pad.getContext('2d');
+        ctx.lineWidth = 3.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b2a6b';
+        var drawing = false, strokes = 0;
+        var pos = function (ev) { var r = pad.getBoundingClientRect(); return [(ev.clientX - r.left) * pad.width / r.width, (ev.clientY - r.top) * pad.height / r.height]; };
+        pad.addEventListener('pointerdown', function (ev) { drawing = true; strokes++; pad.setPointerCapture(ev.pointerId); var p = pos(ev); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ev.preventDefault(); });
+        pad.addEventListener('pointermove', function (ev) { if (!drawing) return; var p = pos(ev); ctx.lineTo(p[0], p[1]); ctx.stroke(); ev.preventDefault(); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (x) { pad.addEventListener(x, function () { drawing = false; }); });
+        document.getElementById('s-clear').addEventListener('click', function () { ctx.clearRect(0, 0, pad.width, pad.height); strokes = 0; });
+        var err = function (m) { var e = document.getElementById('s-err'); e.hidden = !m; e.textContent = m || ''; };
+        document.getElementById('s-send').addEventListener('click', function () {
+          var name = document.getElementById('s-name').value.trim(), btn = this;
+          if (name.length < 2) return err('נא למלא שם מלא');
+          if (!strokes) return err('נא לחתום במשטח החתימה');
+          if (!document.getElementById('s-agree').checked) return err('נא לסמן שקראתם ואתם מאשרים את ההצעה');
+          err(''); btn.disabled = true; btn.textContent = 'שולח…';
+          call('quote_sign', { t: t, name: name, agree: true, signature: pad.toDataURL('image/png') })
+            .then(function (r) { render(r); document.getElementById('sign').scrollIntoView({ behavior: 'smooth' }); })
+            .catch(function (e) { err(e.message); btn.disabled = false; btn.textContent = '✍️ אישור וחתימה'; });
+        });
+      }
+
+      if (!t) { box.innerHTML = '<p class="login-error">הקישור לא תקין</p>'; return; }
+      call('quote_get', { t: t }).then(render).catch(function (e) { box.innerHTML = '<p class="login-error">' + esc(e.message) + '</p>'; });
+    })();
+  </script>
+</body>
+</html>

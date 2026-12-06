@@ -6,15 +6,16 @@
   <title>אקלקטיקה — בואו נדבר על האירוע שלכם</title>
   <meta property="og:title" content="אקלקטיקה — מוזיקה חיה לאירועים">
   <meta property="og:description" content="השאירו פרטים ונחזור אליכם עם הצעה">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=1">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
-  <main class="pub"><div class="pub-card">
+  <main class="pub"><div class="pub-hero" role="img" aria-label="Eclectica"></div><div class="pub-card">
     <div class="pub-head">
-      <div class="logo"><span>E</span><span>C</span><span>L</span><span>E</span><span>C</span><span>T</span><span>I</span><span>C</span><span>A</span></div>
-      <p>לאירוע של ה-LIVE 🎷 ספרו לנו על האירוע ונחזור אליכם</p>
+      <h1>בואו נדבר על האירוע שלכם</h1>
+      <p>ספרו לנו כמה פרטים — ונחזור אליכם עם כל המידע</p>
     </div>
     <form id="f" novalidate>
       <label class="req" for="name">שם</label><input id="name" name="name" autocomplete="name" required>
@@ -35,8 +36,8 @@
       <button class="btn block" type="submit" style="margin-top:14px;padding:14px">שלחו לנו 🎶</button>
     </form>
     <div id="done" class="done" hidden><div class="big">🎉</div><h2>תודה! קיבלנו</h2><p class="muted">נחזור אליכם בהקדם עם כל הפרטים</p></div>
-  </div></main>
-  <script src="config.js?v=1"></script>
+  </div><p class="pub-foot">Eclectica · לאירוע של ה-LIVE</p></main>
+  <script src="config.js?v=3"></script>
   <script>
     (function () {
       var f = document.getElementById('f'), err = document.getElementById('err'), ct = '';

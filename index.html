@@ -3,22 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#fdf7ee">
+  <meta name="theme-color" content="#1b2a6b">
   <title>אקלקטיקה</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="אקלקטיקה">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=1">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
   <section id="login" class="login" hidden>
     <div class="login-card">
-      <h1 class="logo"><span>E</span><span>C</span><span>L</span><span>E</span><span>C</span><span>T</span><span>I</span><span>C</span><span>A</span></h1>
-      <p class="muted">המשרד והמוזיקה</p>
+      <img class="brand" src="assets/logo-navy.png" alt="Eclectica — לאירוע של ה-LIVE">
+      <p class="tag">המשרד והמוזיקה</p>
       <p id="login-error" class="login-error" hidden></p>
       <div id="login-body"></div>
     </div>
@@ -38,8 +39,8 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><p id="busy-text">רגע…</p></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="config.js?v=1"></script>
-  <script src="app.js?v=1"></script>
-  <script src="pages.js?v=1"></script>
+  <script src="config.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+  <script src="pages.js?v=3"></script>
 </body>
 </html>

@@ -242,11 +242,18 @@ function bindEnsembles(el, d) {
 // ----- הצעות מחיר -----
 function quotesCard(d) {
   const q = d.quotes;
+  const anySigned = q.some(x => x.signed);
   return fold('📄 הצעות מחיר', `${q.length ? `<div class="list">${q.map(x => `
-      <div class="item"><div class="grow"><a href="${esc(x.url)}" target="_blank"><b>הצעה ${esc(x.number)} — ₪${Number(x.total).toLocaleString('he-IL')}</b></a>
-        <div class="small muted">${esc(x.items)}</div><div class="small muted">${esc(x.created)} · ${esc(x.by)}${x.sent ? ' · ✅ נשלחה' : ''}</div></div>
-        <button class="btn sm wa" data-q-send="${esc(x.number)}" aria-label="שלח">📲</button></div>`).join('')}</div>` : '<p class="empty">אין הצעות עדיין</p>'}
-    <div id="q-box"><button class="btn block" id="q-open" style="margin-top:10px">+ הצעת מחיר חדשה</button></div>`, q.length > 0, q.length ? `<span class="badge">${q.length}</span>` : '');
+      <div class="item"><div class="grow">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="q-num">${esc(x.number)}</span><b style="display:inline">₪${Number(x.total).toLocaleString('he-IL')}</b>
+          ${x.signed ? `<span class="signed-box">✍️ נחתמה</span>` : x.sent ? '<span class="badge">נשלחה</span>' : ''}</div>
+        <div class="small muted" style="margin-top:3px">${esc(x.items)}</div>
+        <div class="small muted">${esc(x.created)} · ${esc(x.by)}</div>
+        ${x.signed ? `<div class="small" style="margin-top:4px">נחתם ע"י <b style="display:inline">${esc(x.signed.name)}</b> · ${esc(x.signed.at)} · <a href="${esc(x.signed.url)}" target="_blank">PDF חתום</a></div>` : ''}
+        <div class="btn-row" style="margin-top:8px"><a class="btn ghost sm" href="${esc(x.url)}" target="_blank">PDF</a>
+          ${x.signUrl ? `<a class="btn ghost sm" href="${esc(x.signUrl)}" target="_blank">דף ללקוח</a>` : ''}
+          ${!x.signed ? `<button class="btn sm wa" data-q-send="${esc(x.number)}">📲 שליחה</button>` : ''}</div></div></div>`).join('')}</div>` : '<p class="empty">אין הצעות עדיין</p>'}
+    <div id="q-box"><button class="btn block" id="q-open" style="margin-top:10px">+ הצעת מחיר חדשה</button></div>`, q.length > 0, q.length ? `<span class="badge${anySigned ? ' ok' : ''}">${anySigned ? '✍️ ' : ''}${q.length}</span>` : '');
 }
 function bindQuotes(el, d) {
   const e = d.event;
@@ -256,7 +263,7 @@ function bindQuotes(el, d) {
     window.open(waLink(e.phone, fillTemplate(msg, e, url)), '_blank');
     api('quote_sent', { number: String(number) }).catch(() => {});
   };
-  $$('[data-q-send]', el).forEach(b => b.addEventListener('click', () => sendQuote(b.dataset.qSend, d.quotes.find(x => x.number === b.dataset.qSend).url)));
+  $$('[data-q-send]', el).forEach(b => b.addEventListener('click', () => { const x = d.quotes.find(q => q.number === b.dataset.qSend); sendQuote(x.number, x.signUrl || x.url); }));
   $('#q-open', el).addEventListener('click', async () => {
     busy(true);
     let o; try { o = await api('quote_options', { id: e.id }); } catch (err) { return toast(err.message, 'bad'); } finally { busy(false); }
@@ -284,7 +291,7 @@ function bindQuotes(el, d) {
     const total = () => {
       const sub = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(String(it.price).replace(/[^\d.]/g, '')) || 0), 0);
       const vat = Math.round(sub * o.vat * 100) / 100;
-      $('#q-total', box).innerHTML = `סה"כ ₪${sub.toLocaleString('he-IL')} · מע"מ ₪${vat.toLocaleString('he-IL')} · <b>לתשלום ₪${(sub + vat).toLocaleString('he-IL')}</b>`;
+      $('#q-total', box).innerHTML = `<span>סה"כ ₪${sub.toLocaleString('he-IL')} · מע"מ ₪${vat.toLocaleString('he-IL')}</span><span>לתשלום <b>₪${(sub + vat).toLocaleString('he-IL')}</b></span>`;
     };
     $$('[data-preset]', box).forEach(b => b.addEventListener('click', () => {
       const p = o.presets[+b.dataset.preset];
@@ -303,8 +310,8 @@ function bindQuotes(el, d) {
       try {
         const r = await api('quote_create', { id: e.id, to: f.to.value, notes: f.notes.value, items: items.filter(it => it.desc || it.price) });
         box.innerHTML = `<div class="card" style="background:var(--ok-soft);margin-top:10px"><b>✅ הצעה ${r.number} הופקה</b> — לתשלום ₪${r.total.toLocaleString('he-IL')}
-          <div class="btn-row"><a class="btn ghost sm" href="${esc(r.url)}" target="_blank">פתח PDF</a>${e.phone ? '<button class="btn wa sm" id="q-wa">📲 שלח ללקוח</button>' : ''}<button class="btn ghost sm" id="q-done">סגור</button></div></div>`;
-        if ($('#q-wa', box)) $('#q-wa', box).addEventListener('click', () => sendQuote(r.number, r.url));
+          <div class="btn-row"><a class="btn ghost sm" href="${esc(r.url)}" target="_blank">PDF</a><a class="btn ghost sm" href="${esc(r.signUrl)}" target="_blank">דף ללקוח</a>${e.phone ? '<button class="btn wa sm" id="q-wa">📲 שלח ללקוח</button>' : ''}<button class="btn ghost sm" id="q-done">סגור</button></div></div>`;
+        if ($('#q-wa', box)) $('#q-wa', box).addEventListener('click', () => sendQuote(r.number, r.signUrl || r.url));
         $('#q-done', box).addEventListener('click', () => route());
       } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
     });

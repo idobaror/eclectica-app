@@ -6,23 +6,24 @@
   <title>אקלקטיקה — בחירת שירים</title>
   <meta property="og:title" content="אקלקטיקה — בחרו את השירים שלכם 🎶">
   <meta property="og:description" content="הרפרטואר שלנו — סמנו מה אתם אוהבים">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=2">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
-  <main class="pub songs-page"><div class="pub-card">
+  <main class="pub songs-page"><div class="pub-hero" role="img" aria-label="Eclectica"></div><div class="pub-card">
     <div class="pub-head">
-      <div class="logo"><span>E</span><span>C</span><span>L</span><span>E</span><span>C</span><span>T</span><span>I</span><span>C</span><span>A</span></div>
+      <h1>הרפרטואר שלנו</h1>
       <p id="sub">רגע…</p>
     </div>
     <div id="box"><div class="spinner"></div></div>
-  </div></main>
+  </div><p class="pub-foot">Eclectica · לאירוע של ה-LIVE</p></main>
   <div class="sp-bar" id="bar" hidden>
     <span id="count">לא נבחרו שירים</span>
     <button class="btn" id="send" disabled>שליחה</button>
   </div>
-  <script src="config.js?v=2"></script>
+  <script src="config.js?v=3"></script>
   <script>
     (function () {
       var t = new URLSearchParams(location.search).get('t') || '';
