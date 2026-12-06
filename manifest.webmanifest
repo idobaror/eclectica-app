@@ -1,0 +1,11 @@
+{
+  "name": "אקלקטיקה",
+  "short_name": "אקלקטיקה",
+  "start_url": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "he",
+  "background_color": "#fdf7ee",
+  "theme_color": "#fdf7ee",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

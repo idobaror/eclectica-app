@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>אקלקטיקה — פרטי האירוע</title>
+  <meta property="og:title" content="אקלקטיקה — פרטי האירוע שלכם">
+  <meta property="og:description" content="כמה פרטים כדי שנגיע מוכנים">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+  <main class="pub"><div class="pub-card">
+    <div class="pub-head">
+      <div class="logo"><span>E</span><span>C</span><span>L</span><span>E</span><span>C</span><span>T</span><span>I</span><span>C</span><span>A</span></div>
+      <p id="sub">רגע…</p>
+    </div>
+    <div id="box"><div class="spinner"></div></div>
+  </div></main>
+  <script src="config.js?v=1"></script>
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get('t') || '';
+      var box = document.getElementById('box'), sub = document.getElementById('sub');
+      var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+      var call = function (action, payload) {
+        return fetch(window.APP_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload }) })
+          .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
+      };
+      var dmy = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? (+m[3]) + '/' + (+m[2]) + '/' + m[1] : ''; };
+      call('client_get', { t: t }).then(function (d) {
+        sub.textContent = 'האירוע של ' + d.eventName + (d.date ? ' · ' + dmy(d.date) : '') + ' — כמה פרטים כדי שנגיע מוכנים 🎶';
+        var field = function (f) {
+          var lbl = '<label class="' + (f.required ? 'req' : '') + '" for="' + f.id + '">' + esc(f.label) + '</label>';
+          var hint = f.hint ? '<div class="hint">' + esc(f.hint) + '</div>' : '';
+          if (f.type === 'choice') return lbl + '<select id="' + f.id + '" name="' + f.id + '"><option value="">— בחרו —</option>' + f.options.map(function (o) { return '<option' + (o === f.value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' + hint;
+          if (f.type === 'textarea') return lbl + '<textarea id="' + f.id + '" name="' + f.id + '" rows="4">' + esc(f.value) + '</textarea>' + hint;
+          return lbl + '<input id="' + f.id + '" name="' + f.id + '" type="' + (f.type === 'time' ? 'time' : f.type === 'email' ? 'email' : 'text') + '" value="' + esc(f.value) + '"' + (f.type === 'email' ? ' dir="ltr"' : '') + '>' + hint;
+        };
+        box.innerHTML = '<form id="f" novalidate>' + d.fields.map(field).join('') +
+          '<p id="err" class="login-error" hidden></p><button class="btn block" type="submit" style="margin-top:14px;padding:14px">' + (d.updated ? 'עדכון' : 'שליחה') + '</button>' +
+          (d.updated ? '<p class="hint" style="text-align:center">עודכן לאחרונה ' + esc(d.updated) + '</p>' : '') + '</form>';
+        var f = document.getElementById('f'), err = document.getElementById('err');
+        f.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var values = {};
+          d.fields.forEach(function (x) { values[x.id] = f[x.id].value.trim(); });
+          var btn = f.querySelector('button'); btn.disabled = true; err.hidden = true;
+          call('client_submit', { t: t, values: values }).then(function () {
+            box.innerHTML = '<div class="done"><div class="big">🎉</div><h2>תודה! קיבלנו</h2><p class="muted">אפשר לחזור לקישור הזה ולעדכן בכל זמן</p></div>';
+          }).catch(function (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; });
+        });
+      }).catch(function (e) { sub.textContent = ''; box.innerHTML = '<p class="login-error">' + esc(e.message) + '</p>'; });
+    })();
+  </script>
+</body>
+</html>

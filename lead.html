@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>אקלקטיקה — בואו נדבר על האירוע שלכם</title>
+  <meta property="og:title" content="אקלקטיקה — מוזיקה חיה לאירועים">
+  <meta property="og:description" content="השאירו פרטים ונחזור אליכם עם הצעה">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+  <main class="pub"><div class="pub-card">
+    <div class="pub-head">
+      <div class="logo"><span>E</span><span>C</span><span>L</span><span>E</span><span>C</span><span>T</span><span>I</span><span>C</span><span>A</span></div>
+      <p>לאירוע של ה-LIVE 🎷 ספרו לנו על האירוע ונחזור אליכם</p>
+    </div>
+    <form id="f" novalidate>
+      <label class="req" for="name">שם</label><input id="name" name="name" autocomplete="name" required>
+      <div class="grid2">
+        <div><label class="req" for="phone">טלפון</label><input id="phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required></div>
+        <div><label class="req" for="date">תאריך האירוע</label><input id="date" name="date" type="date" required></div>
+        <div><label for="startTime">שעת תחילת האירוע</label><input id="startTime" name="startTime" type="time"><div class="hint">מתי מגיעים האורחים</div></div>
+        <div><label for="stageTime">מתי תרצו שננגן?</label><input id="stageTime" name="stageTime" type="time"><div class="hint">שעת העלייה הרצויה</div></div>
+      </div>
+      <label for="location">מיקום</label><input id="location" name="location" placeholder="שם המקום / עיר">
+      <label for="celebrating">מה חוגגים?</label><input id="celebrating" name="celebrating" placeholder="חתונה, בר מצווה, אירוע חברה…">
+      <label>אני…</label>
+      <div class="chips" id="ct"><button type="button" class="chip" data-v="לקוח/ה">חוגג/ת (לקוח/ה)</button><button type="button" class="chip" data-v="מפיק/ה">מפיק/ה</button></div>
+      <label for="email">מייל (לא חובה)</label><input id="email" name="email" type="email" dir="ltr" autocomplete="email">
+      <label for="notes">עוד משהו שחשוב לנו לדעת?</label><textarea id="notes" name="notes" rows="3" placeholder="הרכב שאתם חושבים עליו, סגנון, רגעים מיוחדים…"></textarea>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p id="err" class="login-error" hidden></p>
+      <button class="btn block" type="submit" style="margin-top:14px;padding:14px">שלחו לנו 🎶</button>
+    </form>
+    <div id="done" class="done" hidden><div class="big">🎉</div><h2>תודה! קיבלנו</h2><p class="muted">נחזור אליכם בהקדם עם כל הפרטים</p></div>
+  </div></main>
+  <script src="config.js?v=1"></script>
+  <script>
+    (function () {
+      var f = document.getElementById('f'), err = document.getElementById('err'), ct = '';
+      var t = new Date(); f.date.min = t.toISOString().slice(0, 10);
+      document.querySelectorAll('#ct .chip').forEach(function (b) { b.addEventListener('click', function () {
+        ct = ct === b.dataset.v ? '' : b.dataset.v;
+        document.querySelectorAll('#ct .chip').forEach(function (c) { c.classList.toggle('on', c.dataset.v === ct); });
+      }); });
+      var src = new URLSearchParams(location.search).get('src') || '';
+      f.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        err.hidden = true;
+        var fields = { clientType: ct };
+        ['name', 'phone', 'date', 'startTime', 'stageTime', 'location', 'celebrating', 'email', 'notes'].forEach(function (k) { fields[k] = f[k].value.trim(); });
+        if (!fields.name || !fields.phone || !fields.date) { err.textContent = 'נא למלא שם, טלפון ותאריך'; err.hidden = false; return; }
+        var btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'שולח…';
+        fetch(window.APP_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'lead_submit', payload: { fields: fields, website: f.website.value, source: src } }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (!j.ok) throw new Error(j.error); f.hidden = true; document.getElementById('done').hidden = false; })
+          .catch(function (e) { err.textContent = e.message || 'משהו השתבש, נסו שוב'; err.hidden = false; btn.disabled = false; btn.textContent = 'שלחו לנו 🎶'; });
+      });
+    })();
+  </script>
+</body>
+</html>
