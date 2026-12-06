@@ -393,8 +393,8 @@ PAGES.new = {
       <label>הערות</label><textarea name="notes" rows="2"></textarea>
       <button class="btn block" type="submit" style="margin-top:12px">פתח פנייה</button></form></section>
       <section class="card"><h2>🔗 קישור לטופס הפנייה</h2><p class="small muted" style="margin-top:0">לאתר, לאינסטגרם או לשליחה ללקוח — הפנייה תגיע לכאן לבד.</p>
-        <div class="btn-row"><button class="btn ghost sm" id="lead-copy">📋 העתק קישור</button><a class="btn ghost sm" href="lead.html" target="_blank">פתח</a></div></section>`;
-    $('#lead-copy', el).addEventListener('click', async () => toast(await copyText(new URL('lead.html', location.href).href) ? 'הועתק 📋' : 'לא הצלחתי להעתיק', 'ok'));
+        <div class="btn-row"><button class="btn ghost sm" id="lead-copy">📋 העתק קישור</button><a class="btn ghost sm" href="lead.html${CFG.TEST ? '?test=1' : ''}" target="_blank">פתח</a></div></section>`;
+    $('#lead-copy', el).addEventListener('click', async () => toast(await copyText(new URL('lead.html' + (CFG.TEST ? '?test=1' : ''), location.href).href) ? 'הועתק 📋' : 'לא הצלחתי להעתיק', 'ok'));
     $('#new-form', el).addEventListener('submit', async ev => {
       ev.preventDefault();
       const fields = {};
