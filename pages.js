@@ -86,13 +86,14 @@ function renderEvent(el, d) {
   const e = d.event;
   setTitle(e.name);
   el.innerHTML = [detailsCard(d), billingCard(d), can('sales') ? followCard(d) : '', can('sales') ? ensemblesCard(d) : '', (d.quotes && can('quotes')) ? quotesCard(d) : '',
-    clientCard(d), songsCard(d), historyFold(d)].join('');
+    clientCard(d), songsCard(d), chartsCard(d), historyFold(d)].join('');
   bindDetails(el, d);
   bindBilling(el, d);
   if (can('sales')) { bindFollow(el, d); bindEnsembles(el, d); }
   if (d.quotes && can('quotes')) bindQuotes(el, d);
   bindClient(el, d);
   bindSongs(el, d);
+  bindCharts(el, d);
 }
 const rerender = (el, d) => renderEvent(el, d);
 
@@ -494,6 +495,155 @@ function bindSongs(el, d) {
     try { const r = await api('songs_link', { id: d.event.id }); toast(await copyText(r.url) ? 'הקישור הועתק 📋' : r.url, 'ok'); }
     catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
   });
+}
+
+
+// ----- 🎼 צ'ארטים (במקום MusicApp) -----
+// רשימת שירים + כלים → בדיקה (נמצא / לבחירה / חסר) → תיקייה לאירוע עם תיקייה לכל נגן, PDF מאוחד לכל נגן וליין-אפ
+function chartsCard(d) {
+  const c = d.charts;
+  if (!c) return '';
+  const e = d.event;
+  const songs = songsList(e).length ? songsList(e) : clientSongsList(e);
+  const folder = c.folder ? `<div class="btn-row" style="margin-bottom:10px"><a class="btn secondary sm" href="${esc(c.folder)}" target="_blank" rel="noopener">📁 התיקייה של האירוע</a>
+    <span class="small muted">בנייה מחדש מחליפה אותה</span></div>` : '';
+  return fold('🎼 צ\'ארטים', `${folder}<form id="ch-form">
+      <label>תיקיית מקור</label>${FK.choice('source', c.sources.map(s => ({ v: s.id, label: s.name })), c.defaults.source)}
+      <label>כלים <span class="small muted">(הראשון = הכלי המוביל, קובע גרסה כשיש כמה)</span></label>
+      <div class="chips" id="ch-insts">${c.instruments.map(i => `<button type="button" class="chip${c.defaults.instruments.indexOf(i.id) >= 0 ? ' on' : ''}" data-inst="${i.id}">${esc(i.label)}</button>`).join('')}</div>
+      <label>שירים לפי הסדר <span class="small muted">(שיר בכל שורה${songs.length ? ' — מרשימת השירים של האירוע' : ''})</span></label>
+      <textarea name="songs" rows="8" placeholder="Misty&#10;Fly me to the moon&#10;…">${esc(songs.join('\n'))}</textarea>
+      <div class="btn-row"><button class="btn" type="submit">🔍 בדיקת צ'ארטים</button>
+        <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="refresh" style="width:auto"> רענון מהדרייב</label></div>
+    </form><div id="ch-review"></div>`, !c.folder, c.folder ? '<span class="badge ok">📁 יש תיקייה</span>' : '');
+}
+
+function bindCharts(el, d) {
+  const form = $('#ch-form', el);
+  if (!form) return;
+  FK.bind(form);
+  const box = $('#ch-review', el);
+  // סדר הלחיצה = סדר הכלים (הראשון מוביל)
+  let order = d.charts.defaults.instruments.slice();
+  $$('[data-inst]', form).forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.inst, on = !b.classList.contains('on');
+    b.classList.toggle('on', on);
+    order = on ? order.concat(id) : order.filter(x => x !== id);
+  }));
+  const label = id => (d.charts.instruments.find(i => i.id === id) || {}).label || id;
+  let R = null;          // תוצאת הבדיקה
+  let pick = [];         // לכל שיר: { cand, ver, manual }
+
+  const current = i => {
+    const p = pick[i], s = R.songs[i];
+    const cand = p.manual || (p.cand >= 0 ? s.candidates[p.cand] : null);
+    return cand ? { cand, ver: cand.versions[Math.min(p.ver, cand.versions.length - 1)] } : null;
+  };
+  const cell = (f, inst) => !f ? `<span class="badge bad">${esc(label(inst))} ✕</span>`
+    : f.kind === 'part' ? `<span class="badge ok">${esc(label(inst))}</span>`
+    : `<span class="badge warn" title="${esc(f.name)}">${esc(label(inst))} · ${f.kind}</span>`;
+
+  const draw = () => {
+    let ready = 0, partial = 0, none = 0, files = 0;
+    const rows = R.songs.map((s, i) => {
+      const cur = current(i);
+      const fl = cur ? R.instruments.map(inst => cur.ver.files[inst]) : [];
+      const got = fl.filter(Boolean).length; files += got;
+      if (!cur || !got) none++; else if (got < R.instruments.length || fl.some(f => f && f.kind !== 'part')) partial++; else ready++;
+      const p = pick[i];
+      const opts = s.candidates.map((c, k) => `<option value="${k}"${!p.manual && p.cand === k ? ' selected' : ''}>${esc(c.title)}${c.score < 1 ? ' (' + Math.round(c.score * 100) + '%)' : ''}</option>`).join('');
+      const doubt = !p.manual && p.cand < 0 && s.candidates.length;
+      return `<div class="ch-row${!cur ? ' miss' : ''}" data-i="${i}">
+        <div class="ch-head"><b>${i + 1}.</b> <span class="grow">${esc(s.query)}</span>${doubt ? '<span class="badge warn">לאשר?</span>' : ''}</div>
+        <div class="ch-ctl">
+          <select data-cand>${p.manual ? `<option value="m" selected>${esc(p.manual.title)}</option>` : ''}${opts}
+            <option value="-1"${!p.manual && p.cand < 0 ? ' selected' : ''}>${s.candidates.length ? '— בלי צ\'ארט —' : '— לא נמצא —'}</option><option value="pick">🔎 בחירה מהרשימה…</option></select>
+          ${cur && cur.cand.versions.length > 1 ? `<select data-ver>${cur.cand.versions.map((v, k) => `<option value="${k}"${v === cur.ver ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>` : ''}
+        </div>
+        ${cur ? `<div class="chips" style="margin-top:6px">${R.instruments.map(inst => cell(cur.ver.files[inst], inst)).join('')}</div>` : ''}
+        <div class="ch-manual" hidden><input list="ch-titles" placeholder="הקלד שם שיר…"><button type="button" class="btn sm" data-manual>בחר</button></div>
+      </div>`;
+    }).join('');
+    box.innerHTML = `<div class="ch-sum"><span class="badge ok">✅ ${ready} מלאים</span> <span class="badge warn">⚠️ ${partial} חלקיים</span> <span class="badge bad">✕ ${none} בלי צ'ארט</span>
+        <span class="small muted">${R.files} קבצים בתיקייה</span></div>
+      <p class="small muted" style="margin:6px 0">ירוק = תפקיד לכלי · כתום = צ'ארט כללי בסולם (C / Bb) · אדום = חסר</p>
+      <datalist id="ch-titles">${R.titles.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+      ${rows}
+      <div class="btn-row" style="margin-top:12px"><button class="btn" id="ch-build"${files ? '' : ' disabled'}>🛠️ יצירת תיקייה (${files} קבצים)</button></div>
+      <div id="ch-progress"></div>`;
+    $$('.ch-row', box).forEach(row => {
+      const i = +row.dataset.i, p = pick[i];
+      $('[data-cand]', row).addEventListener('change', ev => {
+        const v = ev.target.value;
+        if (v === 'pick') { $('.ch-manual', row).hidden = false; $('.ch-manual input', row).focus(); ev.target.value = p.manual ? 'm' : String(p.cand); return; }
+        if (v === 'm') return;
+        p.manual = null; p.cand = +v; p.ver = 0; draw();
+      });
+      const vs = $('[data-ver]', row);
+      if (vs) vs.addEventListener('change', ev => { p.ver = +ev.target.value; draw(); });
+      $('[data-manual]', row).addEventListener('click', async () => {
+        const title = $('.ch-manual input', row).value.trim();
+        if (!title) return;
+        busy(true, 'מחפש…');
+        try { p.manual = await api('charts_song', { source: R.source, title, instruments: R.instruments }); p.ver = 0; draw(); }
+        catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+      });
+    });
+    $('#ch-build', box).addEventListener('click', build);
+  };
+
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (!order.length) return toast('בחר לפחות כלי אחד', 'bad');
+    const songs = form.elements.songs.value.split('\n').map(s => s.trim()).filter(Boolean);
+    if (!songs.length) return toast('אין שירים ברשימה', 'bad');
+    busy(true, 'בודק בתיקייה…');
+    try {
+      R = await api('charts_review', { id: d.event.id, source: form.elements.source.value, instruments: order, songs, refresh: form.elements.refresh.checked });
+      pick = R.songs.map(s => ({ cand: s.pick, ver: 0, manual: null }));
+      draw();
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  });
+
+  async function build() {
+    if (d.charts.folder && !confirm('לאירוע כבר יש תיקיית צ\'ארטים — היא תעבור לפח ותיבנה חדשה. להמשיך?')) return;
+    const picks = R.songs.map((s, i) => {
+      const cur = current(i), out = {};
+      if (cur) R.instruments.forEach(inst => { const f = cur.ver.files[inst]; if (f) out[inst] = f.id; });
+      return out;
+    });
+    const prog = $('#ch-progress', box);
+    const show = (t, pct) => { prog.innerHTML = `<div class="bill-progress"><span style="width:${pct}%"></span></div><p class="small muted">${esc(t)}</p>`; };
+    $('#ch-build', box).disabled = true;
+    try {
+      show('יוצר תיקיות…', 2);
+      const st = await api('charts_build', { id: d.event.id, step: 'start', source: R.source, instruments: R.instruments, songs: R.songs.map(s => s.query), picks });
+      const steps = st.total + 1 + st.instruments.length;
+      let next = 0;
+      while (next < st.total) {
+        next = (await api('charts_build', { id: d.event.id, step: 'copy', from: next })).next;
+        show(`מעתיק צ'ארטים… ${next}/${st.total}`, Math.round(100 * next / steps));
+      }
+      show('יוצר ליין-אפ…', Math.round(100 * (st.total + 0.5) / steps));
+      const lineup = await api('charts_build', { id: d.event.id, step: 'lineup' });
+      const merged = [];
+      for (let k = 0; k < st.instruments.length; k++) {
+        show(`מאחד PDF ל${label(st.instruments[k])}…`, Math.round(100 * (st.total + 1 + k) / steps));
+        try { merged.push(await api('charts_build', { id: d.event.id, step: 'merge', inst: st.instruments[k] })); }
+        catch (err) { merged.push({ inst: st.instruments[k], error: err.message }); }
+      }
+      await api('charts_build', { id: d.event.id, step: 'finish' });
+      d.charts.folder = d.event.chartsFolder = st.folder;
+      prog.innerHTML = `<div class="ch-done"><b>✅ התיקייה מוכנה</b>${st.missing ? ` <span class="small muted">(${st.missing} חסרים)</span>` : ''}
+        <div class="btn-row" style="margin-top:8px"><a class="btn sm" href="${esc(st.folder)}" target="_blank" rel="noopener">📁 התיקייה</a>
+          <a class="btn ghost sm" href="${esc(lineup.url)}" target="_blank" rel="noopener">📋 ליין-אפ</a></div>
+        <div class="small" style="margin-top:8px"><b>PDF מאוחד לכל נגן:</b></div>
+        ${merged.map(m => m.url ? `<div><a href="${esc(m.url)}" target="_blank" rel="noopener">📄 ${esc(label(m.inst))}</a> <span class="small muted">${m.count} שירים</span></div>`
+          : `<div class="small" style="color:var(--bad)">${esc(label(m.inst))}: ${esc(m.error || 'אין קבצים')}</div>`).join('')}</div>`;
+      toast('הצ\'ארטים מוכנים 🎼', 'ok');
+    } catch (err) { prog.innerHTML = `<p class="small" style="color:var(--bad)">${esc(err.message)}</p>`; toast(err.message, 'bad'); $('#ch-build', box).disabled = false; }
+  }
 }
 
 function historyFold(d) {

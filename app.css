@@ -246,3 +246,16 @@ textarea { resize: vertical; }
 .bill-progress span { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
 .pay-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .pay-row .grow { flex: 1; min-width: 0; }
+
+/* ===== צ'ארטים ===== */
+.ch-sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 14px; }
+.ch-row { border-top: 1px solid var(--line); padding: 10px 0; }
+.ch-row.miss .ch-head { color: var(--bad); }
+.ch-head { display: flex; gap: 6px; align-items: center; }
+.ch-head .grow { flex: 1; min-width: 0; }
+.ch-ctl { display: flex; gap: 6px; margin-top: 6px; }
+.ch-ctl select { flex: 1; min-width: 0; margin: 0; }
+.ch-ctl select[data-ver] { flex: 0 0 auto; width: auto; }
+.ch-manual { display: flex; gap: 6px; margin-top: 6px; }
+.ch-manual input { flex: 1; margin: 0; }
+.ch-done { background: var(--ok-soft); border-radius: 12px; padding: 12px; margin-top: 10px; }

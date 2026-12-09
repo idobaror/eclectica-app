@@ -1,5 +1,5 @@
 // Service worker — רשת קודם, מטמון רק כשאין אינטרנט (עדכונים מגיעים מיד)
-const CACHE = 'ecl-v5';
+const CACHE = 'ecl-v6';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'pages.js', 'formkit.js', 'config.js', 'songs.html', 'manifest.webmanifest', 'icons/icon.svg', 'assets/logo-navy.png', 'assets/wordmark-white.png', 'assets/waves-side.jpg', 'assets/waves-top.jpg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
