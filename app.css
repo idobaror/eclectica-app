@@ -240,3 +240,9 @@ textarea { resize: vertical; }
 .fk-date.bad .fk-date-text { border-color: var(--bad); }
 .fk-choice .fk-other { margin-top: 8px; }
 .fk-sub { font-size: 12px; color: var(--muted, #6b7280); margin-top: 3px; line-height: 1.35; }
+
+/* ===== גבייה ===== */
+.bill-progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 2px; }
+.bill-progress span { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+.pay-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pay-row .grow { flex: 1; min-width: 0; }

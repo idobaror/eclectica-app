@@ -32,6 +32,7 @@ PAGES.home = {
       h += listCard('🆕 פניות חדשות', d.newLeads, 'אין פניות חדשות', e => `<div class="small muted">📩 ${esc((e.created || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2'))}${e.clientType ? ' · ' + esc(e.clientType) : ''}</div>`);
       h += listCard('📞 לחזור היום', d.followUps, 'אין פולואפים להיום ✨', e => e.nextFollowUp < todayIso() ? `<div class="small" style="color:var(--bad)">באיחור מ-${esc(shortDate(e.nextFollowUp))}</div>` : '');
     }
+    if (d.unpaid && d.unpaid.length) h += listCard('💰 לגבייה — קרו ולא שולמו', d.unpaid, '', e => `<div class="small" style="color:var(--bad)">${e.total == null ? 'לא הוזן סכום' : 'יתרה ' + money(e.balance) + ' מתוך ' + money(e.total)}</div>`);
     if (d.noSongs && d.noSongs.length) h += listCard('🎵 אין עדיין רשימת שירים', d.noSongs, '');
     if (d.upcoming) h += listCard('🎷 אירועים קרובים', d.upcoming, 'אין אירועים סגורים בחודשיים הקרובים');
     if (!d.upcoming && !d.newLeads) h += '<section class="card"><p class="empty">אין לך עדיין מסכים נוספים — פנה למנהל.</p></section>';
@@ -49,7 +50,8 @@ PAGES.events = {
     const f = r.q.get('f') || (can('sales') ? 'active' : 'booked');
     const list = await api('events_list', { filter: f });
     if (!alive()) return;
-    el.innerHTML = `<div class="tabs">${FILTERS.map(([k, t]) => `<a href="#/events?f=${k}" class="${k === f ? 'on' : ''}">${t}</a>`).join('')}</div>
+    const tabs = can('billing') ? FILTERS.concat([['unpaid', 'לגבייה']]) : FILTERS;
+    el.innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<a href="#/events?f=${k}" class="${k === f ? 'on' : ''}">${t}</a>`).join('')}</div>
       <input id="ev-q" type="search" placeholder="🔍 חיפוש שם, מיקום, טלפון" style="margin-bottom:10px">
       <div class="list" id="ev-list"></div>`;
     const draw = q => {
@@ -83,15 +85,120 @@ const FIELD_LABELS = { name: 'שם', phone: 'טלפון', email: 'מייל', cli
 function renderEvent(el, d) {
   const e = d.event;
   setTitle(e.name);
-  el.innerHTML = [detailsCard(d), can('sales') ? followCard(d) : '', can('sales') ? ensemblesCard(d) : '', (d.quotes && can('quotes')) ? quotesCard(d) : '',
+  el.innerHTML = [detailsCard(d), billingCard(d), can('sales') ? followCard(d) : '', can('sales') ? ensemblesCard(d) : '', (d.quotes && can('quotes')) ? quotesCard(d) : '',
     clientCard(d), songsCard(d), historyFold(d)].join('');
   bindDetails(el, d);
+  bindBilling(el, d);
   if (can('sales')) { bindFollow(el, d); bindEnsembles(el, d); }
   if (d.quotes && can('quotes')) bindQuotes(el, d);
   bindClient(el, d);
   bindSongs(el, d);
 }
 const rerender = (el, d) => renderEvent(el, d);
+
+// =====================================================
+// 💰 גבייה — סכום שנחתם, תשלומים, יתרה, הודעת תשלום ללקוח (כמו במלך הקסטות)
+// =====================================================
+const money = n => n == null ? '—' : '₪' + Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 });
+function billingCard(d) {
+  const b = d.billing;
+  if (!b) return '';
+  const pct = b.total ? Math.min(100, Math.round(100 * b.paid / b.total)) : 0;
+  const state = b.total == null ? '<span class="badge warn">לא הוזן סכום</span>'
+    : b.balance <= 0 ? '<span class="badge ok">שולם במלואו</span>'
+    : `<span class="badge bad">יתרה ${money(b.balance)}</span>`;
+  return `<section class="card" id="bill-card"><div class="card-head"><h2>💰 גבייה</h2>${state}</div>
+    <dl class="kv">
+      <dt>סכום שנחתם</dt><dd>${money(b.total)}${b.total != null ? ` <span class="small muted" style="font-weight:400">כולל מע"מ · ${money(b.beforeVat)} לפני</span>` : ''}</dd>
+      <dt>שולם</dt><dd>${money(b.paid)}</dd>
+      ${b.total != null ? `<dt>יתרה</dt><dd>${money(b.balance)}</dd>` : ''}
+    </dl>
+    ${b.total ? `<div class="bill-progress"><span style="width:${pct}%"></span></div>` : ''}
+    ${b.totalNote ? `<p class="small muted" style="margin:4px 0 0">${esc(b.totalNote)}</p>` : ''}
+    ${b.payments.length ? `<h3 class="small muted" style="margin:14px 0 4px">תשלומים</h3>${b.payments.map(p => `
+      <div class="pay-row"><div class="grow"><b>${money(p.amount)}</b> <span class="small muted">${esc(shortDate(p.date) || p.date)}${p.method ? ' · ' + esc(p.method) : ''}</span>
+        <div class="small muted">${esc(p.note ? p.note + ' · ' : '')}נרשם ע"י ${esc(p.by)}</div></div>
+        <button class="btn sm ghost" data-bill-cancel="${esc(p.id)}" aria-label="ביטול התשלום">✕</button></div>`).join('')}` : ''}
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn sm" data-bill-open="pay">+ תשלום שהתקבל</button>
+      <button class="btn ghost sm" data-bill-open="total">${b.total == null ? 'הזנת סכום שנחתם' : 'עדכון הסכום'}</button>
+      ${b.total != null ? '<button class="btn ghost sm" data-bill-open="msg">📲 הודעת תשלום ללקוח</button>' : ''}
+    </div>
+    ${b.total != null ? `<form id="bill-msg" hidden>
+      <label>ההודעה (אפשר לערוך לפני השליחה)</label>
+      <textarea name="text" rows="10">${esc(paymentMessage(d))}</textarea>
+      <div class="btn-row">${d.event.phone ? '<button class="btn wa" type="button" id="bill-msg-wa">📲 וואטסאפ</button>' : '<span class="small muted">אין טלפון באירוע</span>'}
+        <button class="btn ghost" type="button" id="bill-msg-copy">📋 העתק</button><button class="btn ghost" type="button" data-bill-close>סגירה</button></div>
+    </form>` : ''}
+    <form id="bill-pay" hidden>
+      <label>סכום</label><input name="amount" inputmode="decimal" dir="ltr" placeholder="${b.balance > 0 ? b.balance : ''}" required>
+      <label>תאריך התשלום</label>${FK.date('date', todayIso())}
+      <label>אמצעי <span class="small muted">(לא חובה)</span></label>${FK.choice('method', b.methods.map(v => ({ v, label: v })), '')}
+      <label>הערה</label><input name="note" maxlength="300" placeholder="למשל: מקדמה">
+      <div class="btn-row"><button class="btn" type="submit">רישום התשלום</button><button class="btn ghost" type="button" data-bill-close>ביטול</button></div>
+    </form>
+    <form id="bill-total" hidden>
+      <label>סכום שנחתם — כולל מע"מ</label><input name="amount" inputmode="decimal" dir="ltr" value="${b.total ?? ''}" required>
+      ${b.suggest && b.suggest.amount !== b.total ? `<button type="button" class="chip" id="bill-suggest" style="margin-top:6px">${money(b.suggest.amount)} · מ${esc(b.suggest.from)}</button>` : ''}
+      <label>הערה</label><input name="note" maxlength="300" placeholder="למשל: כולל תוספת נסיעה">
+      <div class="btn-row"><button class="btn" type="submit">שמירה</button><button class="btn ghost" type="button" data-bill-close>ביטול</button></div>
+    </form>
+  </section>`;
+}
+
+function paymentMessage(d) {
+  const e = d.event, b = d.billing;
+  const when = e.date ? ' ב-' + shortDate(e.date) : '';
+  if (b.balance <= 0) return [`היי, מה נשמע?`, `רק רצינו לעדכן שהתקבל מלוא התשלום עבור האירוע${when} — ${money(b.total)} (כולל מע"מ).`, '', 'תודה רבה! 🎶', 'אקלקטיקה'].join('\n');
+  const paid = b.payments.map(p => `• ${money(p.amount)}${p.date ? ' — ' + shortDate(p.date) : ''}${p.method ? ' (' + p.method + ')' : ''}`);
+  return ['היי, מה נשמע?', `מצורף ריכוז תשלום עבור האירוע${when}:`, '',
+    `סה"כ לתשלום (כולל מע"מ): ${money(b.total)}`, `שולם עד כה: ${money(b.paid)}`, ...paid, `*יתרה לתשלום: ${money(b.balance)}*`, '',
+    '*פרטים להעברה:*', b.bank, '', 'תודה! לכל שאלה אנחנו כאן 🙏', 'אקלקטיקה'].join('\n');
+}
+
+function bindBilling(el, d) {
+  const card = $('#bill-card', el);
+  if (!card) return;
+  const e = d.event;
+  FK.bind(card);
+  const redraw = b => { d.billing = b; card.outerHTML = billingCard(d); bindBilling(el, d); };
+  const forms = { pay: $('#bill-pay', card), total: $('#bill-total', card), msg: $('#bill-msg', card) };
+  $$('[data-bill-open]', card).forEach(btn => btn.addEventListener('click', () => {
+    Object.keys(forms).forEach(k => { if (forms[k]) forms[k].hidden = k !== btn.dataset.billOpen; });
+    const f = forms[btn.dataset.billOpen].querySelector('input, textarea'); if (f) f.focus();
+  }));
+  $$('[data-bill-close]', card).forEach(btn => btn.addEventListener('click', () => Object.values(forms).forEach(f => { if (f) f.hidden = true; })));
+  if (forms.msg) {
+    const text = () => forms.msg.elements.text.value;
+    const wa = $('#bill-msg-wa', card);
+    if (wa) wa.addEventListener('click', () => window.open(waLink(e.phone, text()), '_blank'));
+    $('#bill-msg-copy', card).addEventListener('click', async () => toast(await copyText(text()) ? 'ההודעה הועתקה 📋' : 'לא הצלחתי להעתיק', 'ok'));
+  }
+  const sug = $('#bill-suggest', card);
+  if (sug) sug.addEventListener('click', () => { forms.total.elements.amount.value = d.billing.suggest.amount; });
+  const submit = (form, action, okMsg) => form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const bad = FK.check(form);
+    if (bad) return toast(bad, 'bad');
+    const payload = Object.fromEntries(new FormData(form).entries());
+    busy(true, 'שומר…');
+    try {
+      const r = await api(action, Object.assign({ id: e.id }, payload));
+      if (r.statusChanged) { toast(`${okMsg} · האירוע עבר ל"${r.statusChanged}"`, 'ok'); rerender(el, await api('event_get', { id: e.id })); }
+      else { redraw(r); toast(okMsg, 'ok'); }
+    } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  });
+  submit(forms.pay, 'billing_add_payment', 'התשלום נרשם ✅');
+  submit(forms.total, 'billing_set_total', 'הסכום נשמר ✅');
+  $$('[data-bill-cancel]', card).forEach(btn => btn.addEventListener('click', async () => {
+    const p = d.billing.payments.find(x => x.id === btn.dataset.billCancel);
+    if (!confirm(`לבטל את התשלום של ${money(p.amount)}?`)) return;
+    busy(true, 'מבטל…');
+    try { redraw(await api('billing_cancel', { id: e.id, billId: p.id })); toast('התשלום בוטל', 'ok'); }
+    catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  }));
+}
+
 
 function detailsCard(d) {
   const e = d.event, ed = f => d.canEdit.indexOf(f) >= 0;
