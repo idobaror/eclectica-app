@@ -73,6 +73,10 @@ PAGES.event = {
   }
 };
 
+// אני ה… (הערך נשמר כמו קודם: "לקוח/ה" / "מפיק/ה")
+const CLIENT_TYPE_OPTS = [{ v: 'לקוח/ה', label: '1. לקוח' }, { v: 'מפיק/ה', label: '2. מפיק' }];
+const SOURCE_OPTS = ['פייסבוק', 'אינסטגרם', 'פה לאוזן'].map(v => ({ v, label: v }));
+const TIME_SUB = { startTime: 'מתי מגיעים האורחים', stageTime: 'מתי אנחנו מתחילים לנגן' };
 const FIELD_LABELS = { name: 'שם', phone: 'טלפון', email: 'מייל', clientType: 'לקוח/מפיק', date: 'תאריך', startTime: 'תחילת האירוע', stageTime: 'שעת עלייה רצויה',
   location: 'מיקום', celebrating: 'מה חוגגים', ensemble: 'הרכב', notes: 'הערות', owner: 'אחראי', price: 'מחיר (לפני מע"מ)', source: 'מקור' };
 
@@ -107,10 +111,13 @@ function detailsCard(d) {
     </div>
     ${d.canEdit.length ? `<form id="ev-form" hidden>
       ${input('name')}
-      <div class="grid2">${input('phone', 'tel')}${input('email', 'email')}${input('date', 'date')}
-        <div><label>${FIELD_LABELS.clientType}</label><select name="clientType"${ed('clientType') ? '' : ' disabled'}>${optionsHtml(d.clientTypes, e.clientType, '—')}</select></div>
-        ${input('startTime', 'time')}${input('stageTime', 'time')}</div>
+      <div class="grid2">${input('phone', 'tel')}${input('email', 'email')}</div>
+      <label>${FIELD_LABELS.date}</label>${FK.date('date', e.date, { disabled: !ed('date') })}
+      <div class="grid2"><div><label>${FIELD_LABELS.startTime}</label>${FK.time('startTime', e.startTime, { disabled: !ed('startTime') })}<div class="fk-sub">${TIME_SUB.startTime}</div></div>
+        <div><label>${FIELD_LABELS.stageTime}</label>${FK.time('stageTime', e.stageTime, { disabled: !ed('stageTime') })}<div class="fk-sub">${TIME_SUB.stageTime}</div></div></div>
+      <label>אני ה…</label>${FK.choice('clientType', CLIENT_TYPE_OPTS, e.clientType, { disabled: !ed('clientType') })}
       ${input('location')}${input('celebrating')}${input('ensemble')}
+      ${ed('source') ? `<label>${FIELD_LABELS.source} <span class="small muted">(לא חובה)</span></label>${FK.choice('source', SOURCE_OPTS, e.source === 'ידני' || e.source === 'טופס' ? '' : e.source, { other: 'אחר', otherPlaceholder: 'מאיפה הגיע/ה?', keep: e.source || '' })}` : ''}
       ${ed('price') ? input('price') : ''}${ed('owner') ? input('owner') : ''}
       <div><label>${FIELD_LABELS.notes}</label><textarea name="notes" rows="3"${ed('notes') ? '' : ' disabled'}>${esc(e.notes || '')}</textarea></div>
       <div class="btn-row"><button class="btn" type="submit">שמור</button><button class="btn ghost" type="button" id="ev-edit-cancel">ביטול</button></div>
@@ -129,10 +136,13 @@ function bindDetails(el, d) {
   });
   const form = $('#ev-form', el), open = $('#ev-edit-open', el);
   if (!form) return;
+  FK.bind(form);
   open.addEventListener('click', () => { form.hidden = false; open.hidden = true; });
   $('#ev-edit-cancel', el).addEventListener('click', () => { form.hidden = true; open.hidden = false; });
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
+    const bad = FK.check(form);
+    if (bad) return toast(bad, 'bad');
     const fields = {};
     $$('[name]', form).forEach(i => { if (!i.disabled && d.canEdit.indexOf(i.name) >= 0 && i.value !== (e[i.name] || '')) fields[i.name] = i.value; });
     if (!Object.keys(fields).length) { form.hidden = true; open.hidden = false; return; }
@@ -392,18 +402,23 @@ PAGES.new = {
   async render(el) {
     el.innerHTML = `<section class="card"><form id="new-form">
       <label class="req">שם</label><input name="name" required>
-      <div class="grid2"><div><label>טלפון</label><input name="phone" type="tel" dir="ltr"></div><div><label>תאריך האירוע</label><input name="date" type="date"></div>
-        <div><label>שעת תחילת האירוע</label><input name="startTime" type="time"></div><div><label>שעת עלייה רצויה</label><input name="stageTime" type="time"></div></div>
+      <label>טלפון</label><input name="phone" type="tel" dir="ltr">
+      <label>תאריך האירוע</label>${FK.date('date', '')}
+      <div class="grid2"><div><label>תחילת האירוע</label>${FK.time('startTime', '')}<div class="fk-sub">${TIME_SUB.startTime}</div></div>
+        <div><label>שעת עלייה</label>${FK.time('stageTime', '')}<div class="fk-sub">${TIME_SUB.stageTime}</div></div></div>
       <label>מיקום</label><input name="location"><label>מה חוגגים</label><input name="celebrating">
-      <div class="grid2"><div><label>לקוח/מפיק</label><select name="clientType">${optionsHtml(['לקוח/ה', 'מפיק/ה'], '', '—')}</select></div>
-        <div><label>מקור</label><input name="source" placeholder="טלפון / וואטסאפ / אינסטגרם…"></div></div>
+      <label>אני ה…</label>${FK.choice('clientType', CLIENT_TYPE_OPTS, '')}
+      <label>מקור <span class="small muted">(לא חובה)</span></label>${FK.choice('source', SOURCE_OPTS, '', { other: 'אחר', otherPlaceholder: 'מאיפה הגיע/ה?' })}
       <label>הערות</label><textarea name="notes" rows="2"></textarea>
       <button class="btn block" type="submit" style="margin-top:12px">פתח פנייה</button></form></section>
       <section class="card"><h2>🔗 קישור לטופס הפנייה</h2><p class="small muted" style="margin-top:0">לאתר, לאינסטגרם או לשליחה ללקוח — הפנייה תגיע לכאן לבד.</p>
         <div class="btn-row"><button class="btn ghost sm" id="lead-copy">📋 העתק קישור</button><a class="btn ghost sm" href="lead.html${CFG.TEST ? '?test=1' : ''}" target="_blank">פתח</a></div></section>`;
     $('#lead-copy', el).addEventListener('click', async () => toast(await copyText(new URL('lead.html' + (CFG.TEST ? '?test=1' : ''), location.href).href) ? 'הועתק 📋' : 'לא הצלחתי להעתיק', 'ok'));
+    FK.bind($('#new-form', el));
     $('#new-form', el).addEventListener('submit', async ev => {
       ev.preventDefault();
+      const bad = FK.check(ev.target);
+      if (bad) return toast(bad, 'bad');
       const fields = {};
       $$('[name]', ev.target).forEach(i => { if (i.value.trim()) fields[i.name] = i.value.trim(); });
       busy(true, 'פותח…');

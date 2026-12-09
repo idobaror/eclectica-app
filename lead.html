@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=3">
+  <link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
   <main class="pub"><div class="pub-hero" role="img" aria-label="Eclectica"></div><div class="pub-card">
@@ -21,9 +21,11 @@
       <label class="req" for="name">שם</label><input id="name" name="name" autocomplete="name" required>
       <div class="grid2">
         <div><label class="req" for="phone">טלפון</label><input id="phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required></div>
-        <div><label class="req" for="date">תאריך האירוע</label><input id="date" name="date" type="date" required></div>
-        <div><label for="startTime">שעת תחילת האירוע</label><input id="startTime" name="startTime" type="time"><div class="hint">מתי מגיעים האורחים</div></div>
-        <div><label for="stageTime">מתי תרצו שננגן?</label><input id="stageTime" name="stageTime" type="time"><div class="hint">שעת העלייה הרצויה</div></div>
+      </div>
+      <label class="req" for="date-text">תאריך האירוע</label><div id="date-slot"></div>
+      <div class="grid2">
+        <div><label for="startTime">שעת תחילת האירוע</label><div id="st-slot"></div><div class="hint">מתי מגיעים האורחים</div></div>
+        <div><label for="stageTime">מתי תרצו שננגן?</label><div id="sg-slot"></div><div class="hint">מתי הלהקה מתחילה לנגן</div></div>
       </div>
       <label for="location">מיקום</label><input id="location" name="location" placeholder="שם המקום / עיר">
       <label for="celebrating">מה חוגגים?</label><input id="celebrating" name="celebrating" placeholder="חתונה, בר מצווה, אירוע חברה…">
@@ -37,11 +39,15 @@
     </form>
     <div id="done" class="done" hidden><div class="big">🎉</div><h2>תודה! קיבלנו</h2><p class="muted">נחזור אליכם בהקדם עם כל הפרטים</p></div>
   </div><p class="pub-foot">Eclectica · לאירוע של ה-LIVE</p></main>
-  <script src="config.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="formkit.js?v=4"></script>
   <script>
     (function () {
       var f = document.getElementById('f'), err = document.getElementById('err'), ct = '';
-      var t = new Date(); f.date.min = t.toISOString().slice(0, 10);
+      document.getElementById('date-slot').innerHTML = FK.date('date', '', { required: true, id: 'date-text' });
+      document.getElementById('st-slot').innerHTML = FK.time('startTime', '', { id: 'startTime' });
+      document.getElementById('sg-slot').innerHTML = FK.time('stageTime', '', { id: 'stageTime' });
+      FK.bind(f);
       document.querySelectorAll('#ct .chip').forEach(function (b) { b.addEventListener('click', function () {
         ct = ct === b.dataset.v ? '' : b.dataset.v;
         document.querySelectorAll('#ct .chip').forEach(function (c) { c.classList.toggle('on', c.dataset.v === ct); });
@@ -52,7 +58,10 @@
         err.hidden = true;
         var fields = { clientType: ct };
         ['name', 'phone', 'date', 'startTime', 'stageTime', 'location', 'celebrating', 'email', 'notes'].forEach(function (k) { fields[k] = f[k].value.trim(); });
+        var bad = FK.check(f);
+        if (bad) { err.textContent = bad; err.hidden = false; return; }
         if (!fields.name || !fields.phone || !fields.date) { err.textContent = 'נא למלא שם, טלפון ותאריך'; err.hidden = false; return; }
+        if (fields.date < FK.todayIso()) { err.textContent = 'התאריך שבחרתם כבר עבר'; err.hidden = false; return; }
         var btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'שולח…';
         fetch(window.APP_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'lead_submit', payload: { fields: fields, website: f.website.value, source: src } }) })
