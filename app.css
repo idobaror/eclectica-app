@@ -259,3 +259,16 @@ textarea { resize: vertical; }
 .ch-manual { display: flex; gap: 6px; margin-top: 6px; }
 .ch-manual input { flex: 1; margin: 0; }
 .ch-done { background: var(--ok-soft); border-radius: 12px; padding: 12px; margin-top: 10px; }
+.ch-songs { border: 1px solid var(--line); border-radius: 12px; padding: 4px 8px; max-height: 420px; overflow-y: auto; }
+.ch-song { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.ch-song:last-child { border-bottom: 0; }
+.ch-song .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ch-song .btn.sm { padding: 4px 9px; min-width: 0; }
+.ch-song .btn[disabled] { opacity: .3; }
+.ch-add { display: flex; gap: 6px; margin-top: 8px; }
+.ch-add input { flex: 1; margin: 0; }
+/* ===== צוות ===== */
+.crew-row { gap: 6px; }
+.crew-row .btn.sm { padding: 5px 9px; }
+.crew-add summary { cursor: pointer; color: var(--navy); font-weight: 600; margin: 4px 0; }
+.chip.busy { border-style: dashed; border-color: var(--warn); }

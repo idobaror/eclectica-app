@@ -17,57 +17,65 @@ function fold(title, body, open, extra) {
 }
 
 // =====================================================
-// בית
+// בית = מה דחוף היום + כל האירועים (מסך אחד)
 // =====================================================
+const FILTERS = [['active', 'פעילים'], ['leads', 'פניות'], ['booked', 'סגורים'], ['past', 'עברו'], ['dropped', 'נפלו']];
 PAGES.home = {
   async render(el, r, alive) {
-    const d = await api('home');
+    const all = can('events_all');
+    const tabs = can('billing') ? FILTERS.concat([['unpaid', 'לגבייה']]) : FILTERS;
+    let f = r.q.get('f') || (can('sales') ? 'active' : 'booked');
+    if (!tabs.some(t => t[0] === f)) f = tabs[0][0];
+    const [d, list0] = await Promise.all([api('home'), all ? api('events_list', { filter: f }) : null]);
     if (!alive()) return;
     let h = `<p class="muted" style="margin:0 0 12px">שלום ${esc(d.name)} 👋</p>`;
     if (d.newLeads) {
       h += `<div class="stats">
-        <a class="stat" href="#/events?f=leads"><b>${d.newLeads.length}</b><span>פניות חדשות</span></a>
-        <a class="stat" href="#/events?f=leads"><b>${d.followUps.length}</b><span>לחזור היום</span></a>
-        <a class="stat" href="#/events?f=booked"><b>${d.upcoming.length}</b><span>אירועים ב-60 יום</span></a></div>`;
-      h += listCard('🆕 פניות חדשות', d.newLeads, 'אין פניות חדשות', e => `<div class="small muted">📩 ${esc((e.created || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2'))}${e.clientType ? ' · ' + esc(e.clientType) : ''}</div>`);
-      h += listCard('📞 לחזור היום', d.followUps, 'אין פולואפים להיום ✨', e => e.nextFollowUp < todayIso() ? `<div class="small" style="color:var(--bad)">באיחור מ-${esc(shortDate(e.nextFollowUp))}</div>` : '');
+        <a class="stat" href="#/home?f=leads" data-tab="leads"><b>${d.newLeads.length}</b><span>פניות חדשות</span></a>
+        <a class="stat" href="#/home?f=leads" data-tab="leads"><b>${d.followUps.length}</b><span>לחזור היום</span></a>
+        <a class="stat" href="#/home?f=booked" data-tab="booked"><b>${d.upcoming.length}</b><span>אירועים ב-60 יום</span></a></div>`;
+      if (d.newLeads.length) h += listCard('🆕 פניות חדשות', d.newLeads, '', e => `<div class="small muted">📩 ${esc((e.created || '').slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2'))}${e.clientType ? ' · ' + esc(e.clientType) : ''}</div>`);
+      if (d.followUps.length) h += listCard('📞 לחזור היום', d.followUps, '', e => e.nextFollowUp < todayIso() ? `<div class="small" style="color:var(--bad)">באיחור מ-${esc(shortDate(e.nextFollowUp))}</div>` : '');
     }
     if (d.unpaid && d.unpaid.length) h += listCard('💰 לגבייה — קרו ולא שולמו', d.unpaid, '', e => `<div class="small" style="color:var(--bad)">${e.total == null ? 'לא הוזן סכום' : 'יתרה ' + money(e.balance) + ' מתוך ' + money(e.total)}</div>`);
     if (d.noSongs && d.noSongs.length) h += listCard('🎵 אין עדיין רשימת שירים', d.noSongs, '');
-    if (d.upcoming) h += listCard('🎷 אירועים קרובים', d.upcoming, 'אין אירועים סגורים בחודשיים הקרובים');
-    if (!d.upcoming && !d.newLeads) h += '<section class="card"><p class="empty">אין לך עדיין מסכים נוספים — פנה למנהל.</p></section>';
-    el.innerHTML = h;
-  }
-};
-
-// =====================================================
-// אירועים
-// =====================================================
-const FILTERS = [['active', 'פעילים'], ['leads', 'פניות'], ['booked', 'סגורים'], ['past', 'עברו'], ['dropped', 'נפלו']];
-PAGES.events = {
-  perm: 'events_all',
-  async render(el, r, alive) {
-    const f = r.q.get('f') || (can('sales') ? 'active' : 'booked');
-    const list = await api('events_list', { filter: f });
-    if (!alive()) return;
-    const tabs = can('billing') ? FILTERS.concat([['unpaid', 'לגבייה']]) : FILTERS;
-    el.innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<a href="#/events?f=${k}" class="${k === f ? 'on' : ''}">${t}</a>`).join('')}</div>
+    if (!all && d.upcoming) h += listCard('🎷 אירועים קרובים', d.upcoming, 'אין אירועים קרובים');
+    if (all) h += `<section class="card" id="ev-all"><div class="card-head"><h2>📅 כל האירועים</h2></div>
+      <div class="tabs">${tabs.map(([k, t]) => `<a href="#/home?f=${k}" data-tab="${k}" class="${k === f ? 'on' : ''}">${t}</a>`).join('')}</div>
       <input id="ev-q" type="search" placeholder="🔍 חיפוש שם, מיקום, טלפון" style="margin-bottom:10px">
-      <div class="list" id="ev-list"></div>`;
-    const draw = q => {
+      <div class="list" id="ev-list"></div></section>`;
+    if (!d.upcoming && !d.newLeads && !all) h += '<section class="card"><p class="empty">אין לך עדיין מסכים נוספים — פנה למנהל.</p></section>';
+    el.innerHTML = h;
+    if (!all) return;
+    let list = list0;
+    const draw = () => {
+      const q = $('#ev-q', el).value.trim();
       const items = list.filter(e => !q || [e.name, e.location, e.phone, e.celebrating].join(' ').includes(q));
       $('#ev-list', el).innerHTML = items.length ? items.map(e => eventItem(e)).join('') : '<p class="empty">אין אירועים</p>';
     };
-    draw('');
-    $('#ev-q', el).addEventListener('input', ev => draw(ev.target.value.trim()));
+    draw();
+    $('#ev-q', el).addEventListener('input', draw);
+    // החלפת לשונית בלי לטעון את כל המסך מחדש
+    $$('[data-tab]', el).forEach(a => a.addEventListener('click', async ev => {
+      ev.preventDefault();
+      const k = a.dataset.tab;
+      history.replaceState(null, '', '#/home?f=' + k);
+      $$('#ev-all .tabs a', el).forEach(t => t.classList.toggle('on', t.dataset.tab === k));
+      if (!a.closest('.tabs')) $('#ev-all', el).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('#ev-list', el).innerHTML = '<div class="spinner"></div>';
+      try { list = await api('events_list', { filter: k }); if (alive()) draw(); }
+      catch (err) { toast(err.message, 'bad'); }
+    }));
   }
 };
+// קישורים ישנים (#/events?f=…) → הבית
+PAGES.events = { perm: null, render() { location.replace('#/home' + (location.hash.split('?')[1] ? '?' + location.hash.split('?')[1] : '')); } };
 
 // =====================================================
 // אירוע
 // =====================================================
 PAGES.event = {
-  title: 'אירוע', navAs: 'events',
+  title: 'אירוע', navAs: 'home',
   async render(el, r, alive) {
     const d = await api('event_get', { id: r.arg });
     if (!alive()) return;
@@ -86,12 +94,13 @@ function renderEvent(el, d) {
   const e = d.event;
   setTitle(e.name);
   el.innerHTML = [detailsCard(d), billingCard(d), can('sales') ? followCard(d) : '', can('sales') ? ensemblesCard(d) : '', (d.quotes && can('quotes')) ? quotesCard(d) : '',
-    clientCard(d), songsCard(d), chartsCard(d), historyFold(d)].join('');
+    clientCard(d), crewCard(d), songsCard(d), chartsCard(d), historyFold(d)].join('');
   bindDetails(el, d);
   bindBilling(el, d);
   if (can('sales')) { bindFollow(el, d); bindEnsembles(el, d); }
   if (d.quotes && can('quotes')) bindQuotes(el, d);
   bindClient(el, d);
+  bindCrew(el, d);
   bindSongs(el, d);
   bindCharts(el, d);
 }
@@ -209,7 +218,7 @@ function detailsCard(d) {
     <div class="card-head"><h2>${esc(e.name)}</h2>${ed('status') ? `<select id="ev-status" style="width:auto;padding:6px 10px">${optionsHtml(d.statusOptions, e.status)}</select>` : statusBadge(e.status)}</div>
     <dl class="kv">
       ${row('date', esc(fmtDate(e.date)))}${row('startTime', esc(e.startTime))}${row('stageTime', esc(e.stageTime))}${row('location', esc(e.location))}
-      ${row('celebrating', esc(e.celebrating))}${row('clientType', esc(e.clientType))}${row('ensemble', esc(e.ensemble))}
+      ${row('celebrating', esc(e.celebrating))}${row('clientType', esc(e.clientType))}${row('ensemble', esc(e.ensemble))}${e.campaign ? `<dt>קמפיין</dt><dd>📈 ${esc(e.campaign)}</dd>` : ''}
       ${row('price', e.price ? '₪' + Number(e.price).toLocaleString('he-IL') : '')}${row('owner', esc(e.owner))}${row('phone', e.phone ? `<a href="tel:${esc(e.phone)}" dir="ltr">${esc(e.phone)}</a>` : '')}
       ${row('email', esc(e.email))}${row('notes', esc(e.notes))}${row('source', esc(e.source))}
     </dl>
@@ -465,7 +474,11 @@ function clientSongsList(e) { try { const a = JSON.parse(e.clientSongs || '[]');
 function songsCard(d) {
   const e = d.event, songs = songsList(e), edit = d.canEdit.indexOf('songs') >= 0;
   const picked = clientSongsList(e), inList = new Set(songs), missing = picked.filter(s => !inList.has(s));
-  const linkBtn = can('sales') && e.status !== 'נפל' ? '<div class="btn-row"><button class="btn ghost sm" id="sp-copy">🔗 העתק קישור לבחירת שירים</button></div>' : '';
+  const manage = (can('sales') || can('music')) && e.status !== 'נפל';
+  const linkBtn = manage ? `<div class="btn-row" style="margin-top:10px"><button class="btn ghost sm" id="sp-open">↗️ פתיחת דף בחירת השירים</button>
+      <button class="btn ghost sm" id="sp-copy">🔗 העתק קישור</button>
+      <button class="btn ${e.songsLocked ? 'secondary' : 'ghost'} sm" id="sp-lock">${e.songsLocked ? '🔓 פתיחה ללקוח' : '🔒 נעילה ללקוח'}</button></div>
+    ${e.songsLocked ? `<p class="small muted" style="margin:4px 0 0">🔒 הלקוח לא יכול לשנות את הבחירה (${esc(e.songsLocked)})</p>` : ''}` : '';
   if (!songs.length && !edit && !picked.length && !linkBtn) return '';
   const clientPart = picked.length ? `<div style="margin-bottom:12px"><b class="small">🙋 הלקוח בחר (${picked.length})</b>
       <div class="chips" style="margin-top:6px">${picked.map(s => `<span class="chip${inList.has(s) ? ' on' : ''}">${esc(s)}</span>`).join('')}</div>
@@ -474,7 +487,7 @@ function songsCard(d) {
     ${edit ? `<details style="margin-top:8px"><summary class="small" style="cursor:pointer">✏️ עריכה</summary>
       <textarea id="songs-text" rows="10" placeholder="שיר בכל שורה, לפי הסדר">${esc(songs.join('\n'))}</textarea>
       <button class="btn block" id="songs-save" style="margin-top:8px">שמור רשימה</button></details>` : ''}${linkBtn}`, songs.length > 0 || picked.length > 0,
-    (songs.length ? `<span class="badge teal">${songs.length}</span>` : '') + (missing.length ? ` <span class="badge warn">🙋 ${missing.length}</span>` : ''));
+    (songs.length ? `<span class="badge teal">${songs.length}</span>` : '') + (missing.length ? ` <span class="badge warn">🙋 ${missing.length}</span>` : '') + (e.songsLocked ? ' 🔒' : ''));
 }
 function bindSongs(el, d) {
   const save = async list => {
@@ -495,8 +508,59 @@ function bindSongs(el, d) {
     try { const r = await api('songs_link', { id: d.event.id }); toast(await copyText(r.url) ? 'הקישור הועתק 📋' : r.url, 'ok'); }
     catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
   });
+  const op = $('#sp-open', el);
+  if (op) op.addEventListener('click', async () => {
+    const w = window.open('', '_blank');   // נפתח מיד (חוסמי חלונות), הכתובת אחרי התשובה
+    try { const r = await api('songs_link', { id: d.event.id }); if (w) w.location = r.url; else location.href = r.url; }
+    catch (err) { if (w) w.close(); toast(err.message, 'bad'); }
+  });
+  const lk = $('#sp-lock', el);
+  if (lk) lk.addEventListener('click', async () => {
+    const lock = !d.event.songsLocked;
+    busy(true);
+    try {
+      const r = await api('songs_lock', { id: d.event.id, locked: lock });
+      d.event.songsLocked = r.songsLocked; rerender(el, d);
+      toast(lock ? 'נעול — הלקוח רואה את הבחירה ולא יכול לשנות 🔒' : 'פתוח שוב לשינויים של הלקוח', 'ok');
+    } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  });
 }
 
+
+
+// ----- 👥 צוות באירוע -----
+const ROLE_ICO = { 'נגן': '🎻', 'הגברה': '🎚️', 'מנהל אירוע': '📋' };
+function crewCard(d) {
+  const c = d.crew;
+  if (!c || (!c.assigned.length && !c.options)) return '';
+  const manage = !!c.options;
+  const sections = c.roles.map(role => {
+    const mine = c.assigned.filter(a => a.role === role);
+    if (!mine.length && !manage) return '';
+    const rows = mine.map(a => `<div class="item crew-row"><div class="grow"><b>${esc(a.name)}</b>${a.instrument ? ` <span class="small muted">· ${esc(a.instrument)}</span>` : ''}</div>
+      ${a.phone ? `<a class="btn ghost sm" href="${esc(waLink(a.phone, ''))}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a><a class="btn ghost sm" href="tel:${esc(a.phone)}" aria-label="חיוג">📞</a>` : ''}
+      ${manage ? `<button class="btn ghost sm" data-unassign="${esc(a.id)}" aria-label="הסרה מהאירוע">✕</button>` : ''}</div>`).join('');
+    const free = manage ? c.options.filter(o => o.role === role && !mine.some(a => a.id === o.id)) : [];
+    return `<div class="crew-role"><div class="small muted" style="margin:10px 0 4px"><b>${ROLE_ICO[role] || ''} ${esc(role)}</b>${mine.length ? ` (${mine.length})` : ''}</div>${rows}
+      ${manage ? (free.length ? `<details class="crew-add"><summary class="small">+ שיבוץ ${esc(role)}</summary><div class="chips" style="margin-top:6px">${free.map(o =>
+        `<button type="button" class="chip${o.busy ? ' busy' : ''}" data-assign="${esc(o.id)}" title="${o.busy ? 'כבר משובץ/ת ב: ' + esc(o.busy) : ''}">${esc(o.name)}${o.instrument ? ' · ' + esc(o.instrument) : ''}${o.busy ? ' ⚠️' : ''}</button>`).join('')}</div>
+        ${free.some(o => o.busy) ? '<p class="small muted" style="margin:4px 0 0">⚠️ = משובץ/ת כבר לאירוע אחר באותו יום</p>' : ''}</details>`
+        : `<p class="small muted" style="margin:2px 0">${c.options.some(o => o.role === role) ? 'כולם כבר משובצים' : 'אין עדיין ' + esc(role) + ' ברשימה — מוסיפים בהגדרות'}</p>`) : ''}</div>`;
+  }).join('');
+  const n = c.assigned.length;
+  return fold('👥 צוות', sections, n > 0 || manage, n ? `<span class="badge teal">${n}</span>` : '');
+}
+function bindCrew(el, d) {
+  const go = async (crewId, on) => {
+    const o = (d.crew.options || []).find(x => x.id === crewId);
+    if (on && o && o.busy && !confirm(`${o.name} כבר משובץ/ת ל"${o.busy}" באותו יום. לשבץ בכל זאת?`)) return;
+    busy(true, 'שומר…');
+    try { d.crew = await api('assign_set', { id: d.event.id, crewId, on }); rerender(el, d); toast(on ? 'שובץ ✅' : 'הוסר מהאירוע', 'ok'); }
+    catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  };
+  $$('[data-assign]', el).forEach(b => b.addEventListener('click', () => go(b.dataset.assign, true)));
+  $$('[data-unassign]', el).forEach(b => b.addEventListener('click', () => go(b.dataset.unassign, false)));
+}
 
 // ----- 🎼 צ'ארטים (במקום MusicApp) -----
 // רשימת שירים + כלים → בדיקה (נמצא / לבחירה / חסר) → תיקייה לאירוע עם תיקייה לכל נגן, PDF מאוחד לכל נגן וליין-אפ
@@ -511,8 +575,14 @@ function chartsCard(d) {
       <label>תיקיית מקור</label>${FK.choice('source', c.sources.map(s => ({ v: s.id, label: s.name })), c.defaults.source)}
       <label>כלים <span class="small muted">(הראשון = הכלי המוביל, קובע גרסה כשיש כמה)</span></label>
       <div class="chips" id="ch-insts">${c.instruments.map(i => `<button type="button" class="chip${c.defaults.instruments.indexOf(i.id) >= 0 ? ' on' : ''}" data-inst="${i.id}">${esc(i.label)}</button>`).join('')}</div>
-      <label>שירים לפי הסדר <span class="small muted">(שיר בכל שורה${songs.length ? ' — מרשימת השירים של האירוע' : ''})</span></label>
-      <textarea name="songs" rows="8" placeholder="Misty&#10;Fly me to the moon&#10;…">${esc(songs.join('\n'))}</textarea>
+      <label>שירים לפי הסדר <span class="small muted">${songs.length ? '(מרשימת השירים של האירוע — החצים מזיזים)' : ''}</span></label>
+      <div id="ch-songs" class="ch-songs"></div>
+      <div class="ch-add"><input id="ch-add" list="ch-all-titles" placeholder="➕ הוספת שיר — הקלד שם…" autocomplete="off"><button type="button" class="btn sm" id="ch-add-btn">הוסף</button></div>
+      <datalist id="ch-all-titles"></datalist>
+      <details class="small" style="margin-top:8px"><summary style="cursor:pointer">📋 הדבקת רשימה שלמה</summary>
+        <textarea id="ch-paste" rows="5" placeholder="שיר בכל שורה — יתווספו בסוף הרשימה"></textarea>
+        <div class="btn-row"><button type="button" class="btn ghost sm" id="ch-paste-btn">הוסף לרשימה</button><button type="button" class="btn ghost sm" id="ch-clear">ניקוי הרשימה</button></div></details>
+      ${d.canEdit.indexOf('songs') >= 0 ? '<button type="button" class="btn ghost sm" id="ch-save-songs" style="margin-top:8px">💾 שמירה כרשימת השירים של האירוע</button>' : ''}
       <div class="btn-row"><button class="btn" type="submit">🔍 בדיקת צ'ארטים</button>
         <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="refresh" style="width:auto"> רענון מהדרייב</label></div>
     </form><div id="ch-review"></div>`, !c.folder, c.folder ? '<span class="badge ok">📁 יש תיקייה</span>' : '');
@@ -531,6 +601,57 @@ function bindCharts(el, d) {
     order = on ? order.concat(id) : order.filter(x => x !== id);
   }));
   const label = id => (d.charts.instruments.find(i => i.id === id) || {}).label || id;
+  // ---- רשימת השירים: סדר בחצים, הסרה, הוספה לפי שם ----
+  const e0 = d.event;
+  let songs = (songsList(e0).length ? songsList(e0) : clientSongsList(e0)).slice();
+  const listBox = $('#ch-songs', form);
+  const drawSongs = () => {
+    listBox.innerHTML = songs.length ? songs.map((s, i) => `<div class="ch-song" data-k="${i}"><b>${i + 1}.</b><span class="grow">${esc(s)}</span>
+      <button type="button" class="btn ghost sm" data-mv="-1" aria-label="למעלה"${i ? '' : ' disabled'}>▲</button>
+      <button type="button" class="btn ghost sm" data-mv="1" aria-label="למטה"${i < songs.length - 1 ? '' : ' disabled'}>▼</button>
+      <button type="button" class="btn ghost sm" data-rm aria-label="הסרה">✕</button></div>`).join('')
+      : '<p class="empty" style="margin:6px 0">אין שירים — הוסף למטה</p>';
+  };
+  drawSongs();
+  listBox.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const i = +b.closest('[data-k]').dataset.k;
+    if (b.dataset.rm !== undefined) songs.splice(i, 1);
+    else { const j = i + +b.dataset.mv; if (j < 0 || j >= songs.length) return; [songs[i], songs[j]] = [songs[j], songs[i]]; }
+    drawSongs();
+    const again = listBox.querySelector(`[data-k="${b.dataset.mv ? i + +b.dataset.mv : i}"] [data-mv="${b.dataset.mv || ''}"]`);
+    if (again && !again.disabled) again.focus();
+  });
+  const addInput = $('#ch-add', form);
+  const addSong = () => {
+    const v = addInput.value.trim(); if (!v) return;
+    if (songs.some(s => s.toLowerCase() === v.toLowerCase())) { toast('השיר כבר ברשימה', 'bad'); return; }
+    songs.push(v); addInput.value = ''; drawSongs(); addInput.focus();
+  };
+  $('#ch-add-btn', form).addEventListener('click', addSong);
+  addInput.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); addSong(); } });
+  let titlesFor = '';
+  addInput.addEventListener('focus', async () => {
+    const src = form.elements.source.value;
+    if (titlesFor === src) return;
+    titlesFor = src;
+    try { const t = await api('charts_titles', { source: src }); $('#ch-all-titles', form).innerHTML = t.map(x => `<option value="${esc(x)}">`).join(''); }
+    catch (err) { titlesFor = ''; }
+  });
+  $('#ch-paste-btn', form).addEventListener('click', () => {
+    const add = $('#ch-paste', form).value.split('\n').map(s => s.replace(/^\s*\d+\s*[.)-]\s*/, '').trim()).filter(Boolean);
+    const have = new Set(songs.map(s => s.toLowerCase()));
+    add.forEach(s => { if (!have.has(s.toLowerCase())) { songs.push(s); have.add(s.toLowerCase()); } });
+    $('#ch-paste', form).value = ''; drawSongs();
+  });
+  $('#ch-clear', form).addEventListener('click', () => { if (songs.length && confirm('לנקות את כל הרשימה?')) { songs = []; drawSongs(); } });
+  const saveBtn = $('#ch-save-songs', form);
+  if (saveBtn) saveBtn.addEventListener('click', async () => {
+    busy(true, 'שומר…');
+    try { const r = await api('event_update', { id: e0.id, fields: { songs: JSON.stringify(songs) } }); d.event.songs = r.event.songs; toast('נשמר כרשימת השירים של האירוע ✅', 'ok'); }
+    catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  });
+
   let R = null;          // תוצאת הבדיקה
   let pick = [];         // לכל שיר: { cand, ver, manual }
 
@@ -595,7 +716,6 @@ function bindCharts(el, d) {
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     if (!order.length) return toast('בחר לפחות כלי אחד', 'bad');
-    const songs = form.elements.songs.value.split('\n').map(s => s.trim()).filter(Boolean);
     if (!songs.length) return toast('אין שירים ברשימה', 'bad');
     busy(true, 'בודק בתיקייה…');
     try {
@@ -626,7 +746,9 @@ function bindCharts(el, d) {
         show(`מעתיק צ'ארטים… ${next}/${st.total}`, Math.round(100 * next / steps));
       }
       show('יוצר ליין-אפ…', Math.round(100 * (st.total + 0.5) / steps));
-      const lineup = await api('charts_build', { id: d.event.id, step: 'lineup' });
+      let lineup = { url: '' };
+      try { lineup = await api('charts_build', { id: d.event.id, step: 'lineup' }); }
+      catch (err) { lineup = { url: '', error: err.message }; }
       const merged = [];
       for (let k = 0; k < st.instruments.length; k++) {
         show(`מאחד PDF ל${label(st.instruments[k])}…`, Math.round(100 * (st.total + 1 + k) / steps));
@@ -637,7 +759,9 @@ function bindCharts(el, d) {
       d.charts.folder = d.event.chartsFolder = st.folder;
       prog.innerHTML = `<div class="ch-done"><b>✅ התיקייה מוכנה</b>${st.missing ? ` <span class="small muted">(${st.missing} חסרים)</span>` : ''}
         <div class="btn-row" style="margin-top:8px"><a class="btn sm" href="${esc(st.folder)}" target="_blank" rel="noopener">📁 התיקייה</a>
-          <a class="btn ghost sm" href="${esc(lineup.url)}" target="_blank" rel="noopener">📋 ליין-אפ</a></div>
+          ${lineup.url ? `<a class="btn ghost sm" href="${esc(lineup.url)}" target="_blank" rel="noopener">📋 ליין-אפ</a>` : ''}</div>
+        ${lineup.error ? `<div class="small" style="color:var(--bad);margin-top:6px">הליין-אפ לא נוצר: ${esc(lineup.error)}</div>` : ''}
+        <div class="small muted" style="margin-top:6px">🔗 התיקייה פתוחה לצפייה לכל מי שיש לו את הקישור</div>
         <div class="small" style="margin-top:8px"><b>PDF מאוחד לכל נגן:</b></div>
         ${merged.map(m => m.url ? `<div><a href="${esc(m.url)}" target="_blank" rel="noopener">📄 ${esc(label(m.inst))}</a> <span class="small muted">${m.count} שירים</span></div>`
           : `<div class="small" style="color:var(--bad)">${esc(label(m.inst))}: ${esc(m.error || 'אין קבצים')}</div>`).join('')}</div>`;
@@ -700,7 +824,8 @@ PAGES.settings = {
         ${Object.keys(TEMPLATE_NAMES).map(id => `<label>${TEMPLATE_NAMES[id]}</label><textarea data-tpl="${id}" rows="${id === 'ensembles' ? 12 : 5}"></textarea>
           <button class="btn sm" data-tpl-save="${id}" style="margin-top:6px">שמור</button>`).join('')}</section>`;
     }
-    if (can('admin')) h += '<section class="card" id="users-card"><h2>👥 משתמשים</h2><div class="spinner"></div></section>';
+    if (can('crew')) h += '<section class="card" id="crew-card"><h2>👥 אנשי צוות</h2><div class="spinner"></div></section>';
+    if (can('admin')) h += '<section class="card" id="users-card"><h2>🔑 משתמשים באפליקציה</h2><div class="spinner"></div></section>';
     el.innerHTML = h;
     $('#logout', el).addEventListener('click', logout);
     $('#pin-form', el).addEventListener('submit', async ev => {
@@ -719,13 +844,74 @@ PAGES.settings = {
         catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
       }));
     }
+    if (can('crew')) api('crew_list').then(r => { if (alive()) drawCrew($('#crew-card', el), r); }).catch(err => toast(err.message, 'bad'));
     if (can('admin')) drawUsers($('#users-card', el), await api('users_list'));
   }
 };
 
+
+// ----- 👥 אנשי צוות (הגדרות) -----
+function drawCrew(card, data) {
+  const roles = data.roles, crew = data.crew;
+  card.innerHTML = `<h2>👥 אנשי צוות</h2><p class="small muted" style="margin-top:0">נגנים, אנשי הגברה ומנהלי אירוע — לשיבוץ באירועים</p>
+    ${roles.map(role => { const list = crew.filter(c => c.role === role); return `<div class="small muted" style="margin:12px 0 4px"><b>${ROLE_ICO[role] || ''} ${esc(role)}</b> (${list.filter(c => c.active).length})</div>
+      ${list.length ? `<div class="list">${list.map(c => `<div class="item"><div class="grow"><b>${esc(c.name)}${c.active ? '' : ' <span class="small muted">(לא פעיל)</span>'}</b>
+        <div class="small muted">${[c.instrument, c.phone ? `<bdi dir="ltr">${esc(c.phone)}</bdi>` : '', c.notes].filter(Boolean).map(x => x.startsWith('<bdi') ? x : esc(x)).join(' · ') || '&nbsp;'}</div></div>
+        <button class="btn ghost sm" data-crew="${esc(c.id)}">עריכה</button></div>`).join('')}</div>` : '<p class="empty" style="margin:4px 0">אין עדיין</p>'}`; }).join('')}
+    <div class="btn-row" style="margin-top:12px"><button class="btn secondary sm" data-crew="">+ איש צוות</button><button class="btn ghost sm" id="crew-paste-open">📋 הדבקת רשימה</button></div>
+    <div id="crew-form"></div>`;
+  const formBox = $('#crew-form', card);
+  $$('[data-crew]', card).forEach(b => b.addEventListener('click', () => {
+    const c = crew.find(x => x.id === b.dataset.crew) || { id: '', name: '', role: 'נגן', instrument: '', phone: '', notes: '', active: true };
+    formBox.innerHTML = `<form class="sub-form"><h3 style="margin:14px 0 4px">${c.id ? 'עריכת ' + esc(c.name) : 'איש צוות חדש'}</h3>
+      <label class="req">שם</label><input name="name" value="${esc(c.name)}" required>
+      <label>תפקיד</label>${FK.choice('role', roles.map(r => ({ v: r, label: (ROLE_ICO[r] || '') + ' ' + r })), c.role)}
+      <div data-inst-row><label>כלי</label><input name="instrument" value="${esc(c.instrument)}" list="crew-insts" placeholder="למשל: כינור / סקסופון טנור / גיטרה ושירה"></div>
+      <datalist id="crew-insts">${['כינור', 'סקסופון טנור', 'סקסופון אלט', 'חצוצרה', 'גיטרה', 'בס', 'קלידים', 'תופים', 'שירה'].map(x => `<option value="${x}">`).join('')}</datalist>
+      <label>טלפון</label><input name="phone" type="tel" dir="ltr" value="${esc(c.phone)}">
+      <label>הערות</label><input name="notes" value="${esc(c.notes)}">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" style="width:auto"${c.active ? ' checked' : ''}> פעיל (מופיע לשיבוץ)</label>
+      <div class="btn-row"><button class="btn" type="submit">שמירה</button><button class="btn ghost" type="button" data-close>ביטול</button></div></form>`;
+    const f = $('form', formBox);
+    FK.bind(f);
+    const instRow = $('[data-inst-row]', f);
+    const syncInst = () => { instRow.hidden = f.elements.role.value !== 'נגן'; };
+    syncInst();
+    f.addEventListener('click', () => setTimeout(syncInst, 0));
+    $('[data-close]', f).addEventListener('click', () => { formBox.innerHTML = ''; });
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      busy(true, 'שומר…');
+      try {
+        drawCrew(card, await api('crew_save', { id: c.id, name: f.elements.name.value, role: f.elements.role.value, instrument: f.elements.instrument.value,
+          phone: f.elements.phone.value, notes: f.elements.notes.value, active: f.elements.active.checked }));
+        toast('נשמר ✅', 'ok');
+      } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+    });
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+  $('#crew-paste-open', card).addEventListener('click', () => {
+    formBox.innerHTML = `<form class="sub-form"><h3 style="margin:14px 0 4px">📋 הדבקת רשימה</h3>
+      <p class="small muted" style="margin:0">שורה לכל אחד: <b>שם, תפקיד, כלי, טלפון</b> — תפקיד: נגן / הגברה / מנהל אירוע (בלי תפקיד = נגן). אפשר גם להדביק מגיליון.</p>
+      <textarea name="text" rows="8" placeholder="יוסי כהן, נגן, סקסופון טנור, 0521234567&#10;אבי, הגברה, 0547654321&#10;רונית, מנהל אירוע, 0501112233"></textarea>
+      <div class="btn-row"><button class="btn" type="submit">הוספה</button><button class="btn ghost" type="button" data-close>ביטול</button></div></form>`;
+    const f = $('form', formBox);
+    $('[data-close]', f).addEventListener('click', () => { formBox.innerHTML = ''; });
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      busy(true, 'מוסיף…');
+      try {
+        const r = await api('crew_import', { text: f.elements.text.value });
+        drawCrew(card, r);
+        toast(`נוספו ${r.added}${r.skipped.length ? ' · דולגו ' + r.skipped.length + ' (כפולים/לא תקינים)' : ''}`, 'ok');
+      } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+    });
+  });
+}
+
 function drawUsers(card, users) {
   const cat = S.user.catalog || [], presets = S.user.presets || {};
-  card.innerHTML = `<h2>👥 משתמשים</h2><div class="list">${users.map(u => `
+  card.innerHTML = `<h2>🔑 משתמשים באפליקציה</h2><div class="list">${users.map(u => `
     <div class="item"><div class="grow"><b>${esc(u.name)}${u.active ? '' : ' (מושבת)'}</b><div class="small muted">${u.perms.map(p => (cat.find(c => c.id === p) || {}).label || p).map(esc).join(' · ') || 'בלי הרשאות'}</div></div>
       <button class="btn ghost sm" data-u="${esc(u.id)}">עריכה</button></div>`).join('')}</div>
     <button class="btn secondary block" data-u="" style="margin-top:10px">+ משתמש חדש</button><div id="u-form"></div>`;

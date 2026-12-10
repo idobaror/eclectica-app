@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=6">
+  <link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
   <main class="pub"><div class="pub-hero" role="img" aria-label="Eclectica"></div><div class="pub-card">
@@ -39,8 +39,8 @@
     </form>
     <div id="done" class="done" hidden><div class="big">🎉</div><h2>תודה! קיבלנו</h2><p class="muted">נחזור אליכם בהקדם עם כל הפרטים</p></div>
   </div><p class="pub-foot">Eclectica · לאירוע של ה-LIVE</p></main>
-  <script src="config.js?v=6"></script>
-  <script src="formkit.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="formkit.js?v=7"></script>
   <script>
     (function () {
       var f = document.getElementById('f'), err = document.getElementById('err'), ct = '';
@@ -52,7 +52,32 @@
         ct = ct === b.dataset.v ? '' : b.dataset.v;
         document.querySelectorAll('#ct .chip').forEach(function (c) { c.classList.toggle('on', c.dataset.v === ct); });
       }); });
-      var src = new URLSearchParams(location.search).get('src') || '';
+      var qs = new URLSearchParams(location.search);
+      var src = qs.get('src') || '';
+      // ---- מדידת קמפיינים: UTM + fbclid נשמרים 30 יום (גם אם ימלאו בביקור הבא) ----
+      var CFG = window.APP_CONFIG || {}, trk = {};
+      try { trk = JSON.parse(localStorage.getItem('ec_trk') || '{}'); if (!trk.t || Date.now() - trk.t > 30 * 864e5) trk = {}; } catch (e) { trk = {}; }
+      var fresh = {};
+      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid'].forEach(function (k) { var v = qs.get(k); if (v) fresh[k] = v.slice(0, 250); });
+      if (Object.keys(fresh).length) { trk = fresh; trk.t = Date.now(); trk.url = location.href.split('#')[0].slice(0, 500); try { localStorage.setItem('ec_trk', JSON.stringify(trk)); } catch (e) {} }
+      var cookie = function (n) { var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : ''; };
+      if (CFG.META_PIXEL_ID) {
+        !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+          if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v;
+          s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+        fbq('init', CFG.META_PIXEL_ID);
+        fbq('track', 'PageView');
+      }
+      var tracking = function () {
+        var out = {};
+        Object.keys(trk).forEach(function (k) { if (k !== 't') out[k] = trk[k]; });
+        out.fbp = cookie('_fbp');
+        out.fbc = cookie('_fbc') || (trk.fbclid ? 'fb.1.' + (trk.t || Date.now()) + '.' + trk.fbclid : '');
+        if (!out.url) out.url = location.href.split('#')[0].slice(0, 500);
+        out.ref = document.referrer.slice(0, 250);
+        out.ua = navigator.userAgent.slice(0, 500);
+        return out;
+      };
       f.addEventListener('submit', function (ev) {
         ev.preventDefault();
         err.hidden = true;
@@ -63,10 +88,15 @@
         if (!fields.name || !fields.phone || !fields.date) { err.textContent = 'נא למלא שם, טלפון ותאריך'; err.hidden = false; return; }
         if (fields.date < FK.todayIso()) { err.textContent = 'התאריך שבחרתם כבר עבר'; err.hidden = false; return; }
         var btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'שולח…';
+        var eventId = 'lead-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);   // אותו מזהה לדפדפן ולשרת
         fetch(window.APP_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'lead_submit', payload: { fields: fields, website: f.website.value, source: src } }) })
+          body: JSON.stringify({ action: 'lead_submit', payload: { fields: fields, website: f.website.value, source: src, eventId: eventId, tracking: tracking() } }) })
           .then(function (r) { return r.json(); })
-          .then(function (j) { if (!j.ok) throw new Error(j.error); f.hidden = true; document.getElementById('done').hidden = false; })
+          .then(function (j) {
+            if (!j.ok) throw new Error(j.error);
+            if (window.fbq) fbq('track', 'Lead', { content_name: fields.celebrating || 'פנייה' }, { eventID: eventId });
+            f.hidden = true; document.getElementById('done').hidden = false;
+          })
           .catch(function (e) { err.textContent = e.message || 'משהו השתבש, נסו שוב'; err.hidden = false; btn.disabled = false; btn.textContent = 'שלחו לנו 🎶'; });
       });
     })();
