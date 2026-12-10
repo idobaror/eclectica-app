@@ -537,9 +537,10 @@ function crewCard(d) {
   const sections = c.roles.map(role => {
     const mine = c.assigned.filter(a => a.role === role);
     if (!mine.length && !manage) return '';
-    const rows = mine.map(a => `<div class="item crew-row"><div class="grow"><b>${esc(a.name)}</b>${a.instrument ? ` <span class="small muted">· ${esc(a.instrument)}</span>` : ''}</div>
-      ${a.phone ? `<a class="btn ghost sm" href="${esc(waLink(a.phone, ''))}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a><a class="btn ghost sm" href="tel:${esc(a.phone)}" aria-label="חיוג">📞</a>` : ''}
-      ${manage ? `<button class="btn ghost sm" data-unassign="${esc(a.id)}" aria-label="הסרה מהאירוע">✕</button>` : ''}</div>`).join('');
+    const rows = mine.map(a => `<div class="item crew-row"><div class="grow"><b>${esc(a.name)}</b>${a.instrument ? ` <span class="small muted">· ${esc(a.instrument)}</span>` : ''}
+        ${a.confirmed ? '<div class="small" style="color:var(--ok)">✅ אישר/ה הגעה</div>' : manage ? '<div class="small muted">ממתין לאישור</div>' : ''}</div>
+      ${a.phone ? `<a class="btn ${manage && !a.confirmed ? 'wa' : 'ghost'} sm" href="${esc(waLink(a.phone, crewMessage(d, a)))}" target="_blank" rel="noopener" title="שליחת פרטי האירוע בוואטסאפ">📲</a><a class="btn ghost sm" href="tel:${esc(a.phone)}" aria-label="חיוג">📞</a>` : ''}
+      ${manage ? `<button class="btn ghost sm" data-confirm="${esc(a.id)}" data-on="${a.confirmed ? '' : '1'}" title="${a.confirmed ? 'ביטול אישור' : 'סימון: אישר/ה הגעה'}">${a.confirmed ? '↩️' : '✅'}</button><button class="btn ghost sm" data-unassign="${esc(a.id)}" aria-label="הסרה מהאירוע">✕</button>` : ''}</div>`).join('');
     const free = manage ? c.options.filter(o => o.role === role && !mine.some(a => a.id === o.id)) : [];
     return `<div class="crew-role"><div class="small muted" style="margin:10px 0 4px"><b>${ROLE_ICO[role] || ''} ${esc(role)}</b>${mine.length ? ` (${mine.length})` : ''}</div>${rows}
       ${manage ? (free.length ? `<details class="crew-add"><summary class="small">+ שיבוץ ${esc(role)}</summary><div class="chips" style="margin-top:6px">${free.map(o =>
@@ -547,8 +548,33 @@ function crewCard(d) {
         ${free.some(o => o.busy) ? '<p class="small muted" style="margin:4px 0 0">⚠️ = משובץ/ת כבר לאירוע אחר באותו יום</p>' : ''}</details>`
         : `<p class="small muted" style="margin:2px 0">${c.options.some(o => o.role === role) ? 'כולם כבר משובצים' : 'אין עדיין ' + esc(role) + ' ברשימה — מוסיפים בהגדרות'}</p>`) : ''}</div>`;
   }).join('');
-  const n = c.assigned.length;
-  return fold('👥 צוות', sections, n > 0 || manage, n ? `<span class="badge teal">${n}</span>` : '');
+  const n = c.assigned.length, ok = c.assigned.filter(a => a.confirmed).length;
+  const group = n ? `<div class="btn-row" style="margin-top:12px"><button class="btn ghost sm" id="crew-copy">📋 העתקת הודעה לקבוצת הוואטסאפ</button></div>
+    <p class="small muted" style="margin:4px 0 0">📲 ליד כל אחד = הודעה אישית עם כל הפרטים. אחרי שאישר — ✅</p>` : '';
+  return fold('👥 צוות', sections + group, n > 0 || manage, n ? `<span class="badge ${ok === n ? 'ok' : 'teal'}">${ok}/${n} ✅</span>` : '');
+}
+
+// הודעה לאיש צוות (או לקבוצה, בלי שם) — כל מה שצריך לדעת על האירוע
+function crewMessage(d, a) {
+  const e = d.event, c = d.crew;
+  const players = c.assigned.filter(x => x.role === 'נגן').map(x => x.name + (x.instrument ? ' (' + x.instrument + ')' : ''));
+  const sound = c.assigned.filter(x => x.role === 'הגברה').map(x => x.name + (x.phone ? ' ' + x.phone : ''));
+  const mgr = c.assigned.filter(x => x.role === 'מנהל אירוע').map(x => x.name + (x.phone ? ' ' + x.phone : ''));
+  const lines = [
+    a ? `היי ${a.name.split(' ')[0]}! 🎶` : 'היי כולם! 🎶',
+    `פרטי האירוע של אקלקטיקה${a && a.role ? ' (' + a.role + (a.instrument ? ' · ' + a.instrument : '') + ')' : ''}:`, '',
+    e.date ? `📅 ${fmtDate(e.date)}` : null,
+    e.location ? `📍 ${e.location}` : null,
+    e.stageTime ? `🎤 עלייה לנגינה: ${e.stageTime}` : null,
+    e.startTime ? `⏰ תחילת האירוע (אורחים): ${e.startTime}` : null,
+    e.celebrating ? `🎉 ${e.celebrating}` : null,
+    players.length ? `🎻 הרכב: ${players.join(', ')}` : null,
+    sound.length ? `🎚️ הגברה: ${sound.join(', ')}` : null,
+    mgr.length ? `📋 מנהל/ת אירוע: ${mgr.join(', ')}` : null,
+    e.chartsFolder ? `📁 צ'ארטים: ${e.chartsFolder}` : null,
+    '', a ? 'אפשר לאשר שקיבלת ושאת/ה מגיע/ה? 🙏' : 'נא לאשר כל אחד שקיבל 🙏'
+  ];
+  return lines.filter(l => l !== null).join('\n');
 }
 function bindCrew(el, d) {
   const go = async (crewId, on) => {
@@ -560,6 +586,13 @@ function bindCrew(el, d) {
   };
   $$('[data-assign]', el).forEach(b => b.addEventListener('click', () => go(b.dataset.assign, true)));
   $$('[data-unassign]', el).forEach(b => b.addEventListener('click', () => go(b.dataset.unassign, false)));
+  $$('[data-confirm]', el).forEach(b => b.addEventListener('click', async () => {
+    busy(true, 'שומר…');
+    try { d.crew = await api('assign_confirm', { id: d.event.id, crewId: b.dataset.confirm, confirmed: !!b.dataset.on }); rerender(el, d); }
+    catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  }));
+  const cp = $('#crew-copy', el);
+  if (cp) cp.addEventListener('click', async () => toast(await copyText(crewMessage(d, null)) ? 'ההודעה הועתקה — הדבק בקבוצה 📋' : 'לא הצלחתי להעתיק', 'ok'));
 }
 
 // ----- 🎼 צ'ארטים (במקום MusicApp) -----
