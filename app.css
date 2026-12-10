@@ -220,6 +220,10 @@ textarea { resize: vertical; }
 .qd-terms h3 { color: var(--navy); margin-bottom: 6px; }
 .qd-terms ul { margin: 0; padding-inline-start: 18px; }
 .qd-terms li { margin-bottom: 3px; }
+.qd-pdf-callout { margin: 4px 0 16px; padding: 14px; border: 2px solid var(--orange); background: var(--orange-soft); border-radius: 10px; }
+.qd-pdf-callout p { margin: 4px 0 10px; font-size: 14px; }
+.qd-pdf-callout.flash { animation: qdflash .6s 2; }
+@keyframes qdflash { 50% { background: #ffd9b3; } }
 .qd-bank { margin-top: 10px; font-size: 13px; color: var(--navy); background: var(--navy-soft); padding: 9px 12px; border-radius: 8px; }
 .qd-sign { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
 .qd-sign h2 { color: var(--navy); }

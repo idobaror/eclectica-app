@@ -10,14 +10,14 @@
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=10">
+  <link rel="stylesheet" href="app.css?v=11">
 </head>
 <body>
   <main class="pub"><div class="pub-hero" role="img" aria-label="Eclectica"></div>
     <div class="pub-card qd" id="box"><div class="spinner"></div></div>
     <p class="pub-foot" id="biz">Eclectica · לאירוע של ה-LIVE</p>
   </main>
-  <script src="config.js?v=10"></script>
+  <script src="config.js?v=11"></script>
   <script>
     (function () {
       var t = new URLSearchParams(location.search).get('t') || '';
@@ -43,10 +43,9 @@
           '</tbody></table></div>' +
           '<div class="qd-sum"><div><span>סה"כ לפני מע"מ</span><span>' + money(d.subtotal) + '</span></div><div><span>מע"מ 18%</span><span>' + money(d.vat) + '</span></div>' +
           '<div class="grand"><span>סה"כ לתשלום</span><span>' + money(d.total) + '</span></div></div>' +
-          (d.notes ? '<div class="qd-notes">' + esc(d.notes) + '</div>' : '') +
-          '<div class="qd-terms"><h3>תנאי ההזמנה</h3><ul>' + d.terms.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-          '<div class="qd-bank">פרטי תשלום: ' + esc(d.bank) + '</div>' +
-          '<p class="small muted">התנאים המלאים מופיעים <a href="' + esc(d.pdfUrl) + '" target="_blank">בקובץ ההצעה (PDF)</a>.</p></div>' +
+          (d.notes ? (d.morning ? '<h3 style="color:var(--navy);margin:20px 0 6px">הערות ותנאים</h3>' : '') + '<div class="qd-notes">' + esc(d.notes) + '</div>' : '') +
+          '<div class="qd-terms">' + (d.terms.length ? '<h3>תנאי ההזמנה</h3><ul>' + d.terms.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+          '<div class="qd-bank">פרטי תשלום: ' + esc(d.bank) + '</div></div>' +
           '<div class="qd-sign" id="sign"></div>';
         box.innerHTML = html;
         var sign = document.getElementById('sign');
@@ -58,11 +57,13 @@
           return;
         }
         if (!d.canSign) { sign.innerHTML = '<p class="muted" style="text-align:center">לאישור ההצעה — דברו איתנו.</p>'; return; }
-        sign.innerHTML = '<h2>אישור וחתימה</h2><p class="small muted" style="margin-top:-4px">הכול מתאים? אפשר לאשר כאן, בלי להדפיס.</p>' +
+        sign.innerHTML = '<h2>אישור וחתימה</h2>' +
+          '<div class="qd-pdf-callout"><b>📄 לפני החתימה — עיינו בהצעה המלאה</b><p>קובץ ההצעה (PDF) כולל את כל הפרטים והתנאים המחייבים, גם כאלה שלא מופיעים בדף הזה.</p>' +
+          '<a class="btn" id="s-pdf" href="' + esc(d.pdfUrl) + '" target="_blank" rel="noopener">פתיחת ההצעה המלאה (PDF)</a><span id="s-pdf-ok" class="small" hidden> ✓ נפתח</span></div>' +
           '<label for="s-name">שם מלא</label><input id="s-name" maxlength="80" autocomplete="name">' +
           '<label style="margin-top:14px">חתימה (באצבע או בעכבר)</label><canvas id="s-pad" width="700" height="240" class="sign-pad"></canvas>' +
           '<button class="link-btn" id="s-clear" type="button" style="margin-top:6px">ניקוי חתימה</button>' +
-          '<label class="check" style="margin-top:14px"><input type="checkbox" id="s-agree"> קראתי את הצעת המחיר ואת תנאיה, ואני מאשר/ת אותה</label>' +
+          '<label class="check" style="margin-top:14px"><input type="checkbox" id="s-agree"> קראתי את ההצעה המלאה (קובץ ה-PDF) ואת תנאיה, ואני מאשר/ת אותה</label>' +
           '<p id="s-err" class="login-error" hidden></p>' +
           '<button class="btn block" id="s-send" style="margin-top:14px;padding:14px">✍️ אישור וחתימה</button>';
 
@@ -75,10 +76,13 @@
         ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (x) { pad.addEventListener(x, function () { drawing = false; }); });
         document.getElementById('s-clear').addEventListener('click', function () { ctx.clearRect(0, 0, pad.width, pad.height); strokes = 0; });
         var err = function (m) { var e = document.getElementById('s-err'); e.hidden = !m; e.textContent = m || ''; };
+        var pdfOpened = false;
+        document.getElementById('s-pdf').addEventListener('click', function () { pdfOpened = true; document.getElementById('s-pdf-ok').hidden = false; });
         document.getElementById('s-send').addEventListener('click', function () {
           var name = document.getElementById('s-name').value.trim(), btn = this;
           if (name.length < 2) return err('נא למלא שם מלא');
           if (!strokes) return err('נא לחתום במשטח החתימה');
+          if (!pdfOpened) { document.querySelector('.qd-pdf-callout').classList.add('flash'); return err('נא לפתוח ולעיין בהצעה המלאה (PDF) לפני החתימה'); }
           if (!document.getElementById('s-agree').checked) return err('נא לסמן שקראתם ואתם מאשרים את ההצעה');
           err(''); btn.disabled = true; btn.textContent = 'שולח…';
           call('quote_sign', { t: t, name: name, agree: true, signature: pad.toDataURL('image/png') })

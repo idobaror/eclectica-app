@@ -420,7 +420,7 @@ function bindQuotes(el, d) {
       <div id="q-items"></div>
       <button type="button" class="btn ghost sm" id="q-add">+ שורה</button>
       <div class="q-total" id="q-total"></div>
-      <label>הערות (יופיע בהצעה)</label><textarea name="notes" rows="2" placeholder="למשל: 2 סטים, קבלת פנים וחופה"></textarea>
+      <label>${o.morning ? 'הערות ותנאים (יופיעו בהצעה — אפשר לערוך)' : 'הערות (יופיע בהצעה)'}</label><textarea name="notes" rows="${o.defaults.notes ? 8 : 2}" placeholder="למשל: 2 סטים, קבלת פנים וחופה">${esc(o.defaults.notes || '')}</textarea>
       <div class="btn-row"><button class="btn" type="submit">📄 הפק הצעה</button><button class="btn ghost" type="button" id="q-cancel">ביטול</button></div></form>`;
     const drawItems = () => {
       $('#q-items', box).innerHTML = items.map((it, i) => `<div class="q-item">
