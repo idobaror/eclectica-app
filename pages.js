@@ -114,7 +114,7 @@ function billingCard(d) {
   const b = d.billing;
   if (!b) return '';
   const pct = b.total ? Math.min(100, Math.round(100 * b.paid / b.total)) : 0;
-  const state = b.total == null ? '<span class="badge warn">לא הוזן סכום</span>'
+  const state = b.total == null ? (b.paidBeforeApp ? '<span class="badge ok">שולם (לפני האפליקציה)</span>' : '<span class="badge warn">לא הוזן סכום</span>')
     : b.balance <= 0 ? '<span class="badge ok">שולם במלואו</span>'
     : `<span class="badge bad">יתרה ${money(b.balance)}</span>`;
   return `<section class="card" id="bill-card"><div class="card-head"><h2>💰 גבייה</h2>${state}</div>
