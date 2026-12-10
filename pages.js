@@ -413,7 +413,7 @@ function bindQuotes(el, d) {
     const items = [{ qty: 1, desc: e.ensemble || '', price: '' }];
     const box = $('#q-box', el);
     box.innerHTML = `<form id="q-form" style="margin-top:10px">
-      <p class="small muted" style="margin:0">הצעה מספר <b>${o.nextNumber}</b></p>
+      <p class="small muted" style="margin:0">${o.morning ? '🧾 ההצעה תיווצר במורנינג (המספר ייקבע שם)' : `הצעה מספר <b>${o.nextNumber}</b>`}</p>
       <label>לכבוד</label><input name="to" value="${esc(o.defaults.to)}">
       <label>פריטים — לחיצה מוסיפה</label><div class="chips">${o.presets.map((p, i) => `<button type="button" class="chip" data-preset="${i}">${esc(p.desc)}${p.price ? ' · ₪' + p.price.toLocaleString('he-IL') : ''}</button>`).join('')}</div>
       <div class="q-item small muted" style="margin:10px 0 2px"><span>כמות</span><span>פירוט</span><span>מחיר ליח׳</span><span></span></div>
@@ -448,10 +448,10 @@ function bindQuotes(el, d) {
     $('#q-form', box).addEventListener('submit', async ev => {
       ev.preventDefault();
       const f = ev.target;
-      busy(true, 'מפיק הצעת מחיר…');
+      busy(true, o.morning ? 'מפיק הצעה במורנינג…' : 'מפיק הצעת מחיר…');
       try {
         const r = await api('quote_create', { id: e.id, to: f.to.value, notes: f.notes.value, items: items.filter(it => it.desc || it.price) });
-        box.innerHTML = `<div class="card" style="background:var(--ok-soft);margin-top:10px"><b>✅ הצעה ${r.number} הופקה</b> — לתשלום ₪${r.total.toLocaleString('he-IL')}
+        box.innerHTML = `<div class="card" style="background:var(--ok-soft);margin-top:10px"><b>✅ הצעה ${r.number} הופקה${r.morning ? ' במורנינג' : ''}</b> — לתשלום ₪${r.total.toLocaleString('he-IL')}
           <div class="btn-row"><a class="btn ghost sm" href="${esc(r.url)}" target="_blank">PDF</a><a class="btn ghost sm" href="${esc(r.signUrl)}" target="_blank">דף ללקוח</a>${e.phone ? '<button class="btn wa sm" id="q-wa">📲 שלח ללקוח</button>' : ''}<button class="btn ghost sm" id="q-done">סגור</button></div></div>`;
         if ($('#q-wa', box)) $('#q-wa', box).addEventListener('click', () => sendQuote(r.number, r.signUrl || r.url));
         $('#q-done', box).addEventListener('click', () => route());
