@@ -11,6 +11,6 @@
     test = localStorage.getItem('ec_env_test') === '1' || PROD.startsWith('REPLACE_ME');
   } catch (e) {}
   // Meta Pixel — מזהה הפיקסל (ציבורי, מופיע בכל אתר). ריק = כבוי. בסביבת בדיקה לא נטען.
-  const META_PIXEL_ID = '';
+  const META_PIXEL_ID = '582909645229763';
   window.APP_CONFIG = { API_URL: test ? TEST : PROD, TEST: test, META_PIXEL_ID: test ? '' : META_PIXEL_ID };
 })();
