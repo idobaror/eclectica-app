@@ -128,6 +128,8 @@ function billingCard(d) {
     ${b.payments.length ? `<h3 class="small muted" style="margin:14px 0 4px">תשלומים</h3>${b.payments.map(p => `
       <div class="pay-row"><div class="grow"><b>${money(p.amount)}</b> <span class="small muted">${esc(shortDate(p.date) || p.date)}${p.method ? ' · ' + esc(p.method) : ''}</span>
         <div class="small muted">${esc(p.note ? p.note + ' · ' : '')}נרשם ע"י ${esc(p.by)}</div></div>
+        ${p.doc ? `<a class="btn sm ghost" href="${esc(p.doc.url)}" target="_blank" rel="noopener">🧾 ${esc(p.doc.number)}</a>`
+          : b.morning && b.morning.on ? `<button class="btn sm ghost" data-morning="${esc(p.id)}" title="הפקת ${esc(b.morning.docName)} במורנינג">🧾 הפק</button>` : ''}
         <button class="btn sm ghost" data-bill-cancel="${esc(p.id)}" aria-label="ביטול התשלום">✕</button></div>`).join('')}` : ''}
     <div class="btn-row" style="margin-top:10px">
       <button class="btn sm" data-bill-open="pay">+ תשלום שהתקבל</button>
@@ -200,9 +202,22 @@ function bindBilling(el, d) {
   });
   submit(forms.pay, 'billing_add_payment', 'התשלום נרשם ✅');
   submit(forms.total, 'billing_set_total', 'הסכום נשמר ✅');
+  $$('[data-morning]', card).forEach(btn => btn.addEventListener('click', async () => {
+    const p = d.billing.payments.find(x => x.id === btn.dataset.morning);
+    const m = d.billing.morning;
+    if (m.noAuto.indexOf(p.method || '') >= 0) return toast(`לתשלום ${p.method ? 'ב' + p.method : 'בלי אמצעי תשלום'} — מפיקים ידנית במורנינג (או בטל ורשום מחדש עם אמצעי)`, 'bad');
+    if (!confirm(`להפיק ${m.docName} במורנינג על ${money(p.amount)} (${p.method})?\nזה מסמך חשבונאי אמיתי.`)) return;
+    const email = e.email && confirm(`לשלוח את המסמך גם במייל ללקוח (${e.email})?`);
+    busy(true, 'מפיק במורנינג…');
+    try {
+      const r = await api('morning_receipt', { id: e.id, billId: p.id, email: !!email });
+      redraw(r); toast(`${m.docName} ${r.doc.number} הופקה ✅`, 'ok');
+      if (r.doc.url) window.open(r.doc.url, '_blank');
+    } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  }));
   $$('[data-bill-cancel]', card).forEach(btn => btn.addEventListener('click', async () => {
     const p = d.billing.payments.find(x => x.id === btn.dataset.billCancel);
-    if (!confirm(`לבטל את התשלום של ${money(p.amount)}?`)) return;
+    if (!confirm(`לבטל את התשלום של ${money(p.amount)}?` + (p.doc ? `\nשים לב: המסמך במורנינג (${p.doc.number}) לא מבוטל — צריך להפיק חשבונית זיכוי במורנינג.` : ''))) return;
     busy(true, 'מבטל…');
     try { redraw(await api('billing_cancel', { id: e.id, billId: p.id })); toast('התשלום בוטל', 'ok'); }
     catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
@@ -859,8 +874,8 @@ PAGES.settings = {
     }
     if (can('crew')) h += '<section class="card" id="crew-card"><h2>👥 אנשי צוות</h2><div class="spinner"></div></section>';
     if (can('admin')) h += '<section class="card" id="users-card"><h2>🔑 משתמשים באפליקציה</h2><div class="spinner"></div></section>';
-    if (can('admin')) h += `<section class="card"><h2>📦 העברה מהגיליון הישן</h2><p class="small muted" style="margin-top:0">"שוטף אקלקטיקה" → האפליקציה. הגיליון הישן לא משתנה. אפשר להריץ שוב — לא מכפיל.</p>
-      <div class="btn-row"><button class="btn ghost sm" data-migrate="">🔎 בדיקה (לא כותב כלום)</button><button class="btn sm" data-migrate="1">📦 העברה</button></div><div id="mig-out"></div></section>`;
+    if (can('admin')) h += `<section class="card"><h2>🧾 מורנינג</h2><p class="small muted" style="margin-top:0">הפקת חשבונית מס/קבלה על תשלום — מחלון הגבייה של האירוע.</p>
+      <div class="btn-row"><button class="btn ghost sm" id="morning-test">🔌 בדיקת חיבור</button></div><div id="morning-out"></div></section>`;
     el.innerHTML = h;
     $('#logout', el).addEventListener('click', logout);
     $('#pin-form', el).addEventListener('submit', async ev => {
@@ -879,16 +894,16 @@ PAGES.settings = {
         catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
       }));
     }
-    $$('[data-migrate]', el).forEach(b => b.addEventListener('click', async () => {
-      const write = !!b.dataset.migrate;
-      if (write && !confirm('להעביר עכשיו את הפניות מהגיליון הישן לאפליקציה?')) return;
-      busy(true, write ? 'מעביר… (עד דקה)' : 'בודק…');
+    const mt = $('#morning-test', el);
+    if (mt) mt.addEventListener('click', async () => {
+      busy(true, 'בודק…');
+      const out = $('#morning-out', el);
       try {
-        const r = await api('migrate_old', { write });
-        $('#mig-out', el).innerHTML = `<p class="small" style="margin:10px 0 0"><b>${write ? '✅ הועברו' : '🔎 יועברו'} ${r.count}</b>${r.already ? ` · כבר הועברו קודם ${r.already}` : ''} · דולגו ${r.skipped} (לא ליד/ריקות)<br>
-          ${Object.entries(r.byStatus).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ')}</p>`;
-      } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
-    }));
+        const r = await api('morning_test', {});
+        out.innerHTML = r.on ? `<p class="small" style="margin:10px 0 0"><b>✅ מחובר${r.sandbox ? ' (סביבת ניסוי)' : ''}</b> · ${r.docs} מסמכים בחשבון · מסמך שיופק: ${esc(r.docType)}</p>`
+          : `<p class="small" style="margin:10px 0 0">⚠️ אין מפתחות בסביבה הזו${r.env !== 'production' ? ' (זו סביבת הבדיקה — המפתחות רק בייצור)' : ''}</p>`;
+      } catch (err) { out.innerHTML = `<p class="small" style="margin:10px 0 0;color:var(--bad)">❌ ${esc(err.message)}</p>`; } finally { busy(false); }
+    });
     if (can('crew')) api('crew_list').then(r => { if (alive()) drawCrew($('#crew-card', el), r); }).catch(err => toast(err.message, 'bad'));
     if (can('admin')) drawUsers($('#users-card', el), await api('users_list'));
   }
