@@ -859,6 +859,8 @@ PAGES.settings = {
     }
     if (can('crew')) h += '<section class="card" id="crew-card"><h2>👥 אנשי צוות</h2><div class="spinner"></div></section>';
     if (can('admin')) h += '<section class="card" id="users-card"><h2>🔑 משתמשים באפליקציה</h2><div class="spinner"></div></section>';
+    if (can('admin')) h += `<section class="card"><h2>📦 העברה מהגיליון הישן</h2><p class="small muted" style="margin-top:0">"שוטף אקלקטיקה" → האפליקציה. הגיליון הישן לא משתנה. אפשר להריץ שוב — לא מכפיל.</p>
+      <div class="btn-row"><button class="btn ghost sm" data-migrate="">🔎 בדיקה (לא כותב כלום)</button><button class="btn sm" data-migrate="1">📦 העברה</button></div><div id="mig-out"></div></section>`;
     el.innerHTML = h;
     $('#logout', el).addEventListener('click', logout);
     $('#pin-form', el).addEventListener('submit', async ev => {
@@ -877,6 +879,16 @@ PAGES.settings = {
         catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
       }));
     }
+    $$('[data-migrate]', el).forEach(b => b.addEventListener('click', async () => {
+      const write = !!b.dataset.migrate;
+      if (write && !confirm('להעביר עכשיו את הפניות מהגיליון הישן לאפליקציה?')) return;
+      busy(true, write ? 'מעביר… (עד דקה)' : 'בודק…');
+      try {
+        const r = await api('migrate_old', { write });
+        $('#mig-out', el).innerHTML = `<p class="small" style="margin:10px 0 0"><b>${write ? '✅ הועברו' : '🔎 יועברו'} ${r.count}</b>${r.already ? ` · כבר הועברו קודם ${r.already}` : ''} · דולגו ${r.skipped} (לא ליד/ריקות)<br>
+          ${Object.entries(r.byStatus).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ')}</p>`;
+      } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+    }));
     if (can('crew')) api('crew_list').then(r => { if (alive()) drawCrew($('#crew-card', el), r); }).catch(err => toast(err.message, 'bad'));
     if (can('admin')) drawUsers($('#users-card', el), await api('users_list'));
   }
