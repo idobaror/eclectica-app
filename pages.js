@@ -93,7 +93,8 @@ const FIELD_LABELS = { name: 'שם', phone: 'טלפון', email: 'מייל', cli
 function renderEvent(el, d) {
   const e = d.event;
   setTitle(e.name);
-  el.innerHTML = [detailsCard(d), billingCard(d), can('sales') ? followCard(d) : '', can('sales') ? ensemblesCard(d) : '', (d.quotes && can('quotes')) ? quotesCard(d) : '',
+  const cc = (can('sales') || can('quotes')) && (e.phone || e.email);
+  el.innerHTML = [detailsCard(d), cc ? '<div id="cc-slot"></div>' : '', billingCard(d), can('sales') ? followCard(d) : '', can('sales') ? ensemblesCard(d) : '', (d.quotes && can('quotes')) ? quotesCard(d) : '',
     clientCard(d), crewCard(d), songsCard(d), chartsCard(d), historyFold(d)].join('');
   bindDetails(el, d);
   bindBilling(el, d);
@@ -103,8 +104,34 @@ function renderEvent(el, d) {
   bindCrew(el, d);
   bindSongs(el, d);
   bindCharts(el, d);
+  if (cc) loadClientFile(el, d);
 }
 const rerender = (el, d) => renderEvent(el, d);
+
+// 👤 תיק לקוח — פניות קודמות מאותו טלפון + מסמכים קודמים במורנינג (נטען ברקע)
+const CC_CACHE = {};
+async function loadClientFile(el, d) {
+  const slot = $('#cc-slot', el);
+  if (!slot) return;
+  let r = CC_CACHE[d.event.id];
+  if (!r) { try { r = await api('client_card', { id: d.event.id }); CC_CACHE[d.event.id] = r; } catch (err) { return; } }
+  const s = $('#cc-slot', el);
+  if (s) s.outerHTML = clientFileCard(r);
+}
+function clientFileCard(cc) {
+  const docs = cc.morning ? cc.morning.docs : [];
+  if (!cc.events.length && !docs.length) return `<section class="card" style="padding:10px 14px"><b>👤 לקוח חדש</b> <span class="small muted">— אין פניות או מסמכים קודמים${cc.morningError ? ' (מורנינג לא זמין כרגע)' : ''}</span></section>`;
+  const evRows = cc.events.map(o => `<div class="crew-row" style="align-items:flex-start">
+    <div class="grow"><a href="#/event/${encodeURIComponent(o.id)}"><b>${esc(o.name)}</b></a>
+      <div class="small muted">${esc([o.date ? shortDate(o.date) : 'בלי תאריך', o.location, o.price ? money(Number(o.price)) + ' לפני מע"מ' : ''].filter(Boolean).join(' · '))}</div>
+      ${o.quotes && o.quotes.length ? `<div class="chips" style="margin-top:6px">${o.quotes.map(q => `<a class="chip" href="${esc(q.url)}" target="_blank" rel="noopener">📄 הצעה ${esc(q.number)}${q.total ? ' · ' + money(q.total) : ''}${q.signed ? ' ✍️' : ''}</a>`).join('')}</div>` : ''}
+    </div>${statusBadge(o.status)}</div>`).join('');
+  const docRows = docs.length ? `<h3 class="small muted" style="margin:12px 0 4px">🧾 במורנינג</h3><div class="chips">${docs.map(x =>
+    `<a class="chip" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.type)} ${esc(x.number)} · ${esc(shortDate(x.date) || x.date)}${x.amount != null ? ' · ' + money(x.amount) : ''}</a>`).join('')}</div>` : '';
+  const n = cc.events.length + docs.length;
+  return fold('👤 תיק לקוח', `<p class="small muted" style="margin-top:0">לפי הטלפון${cc.phone ? ' <bdi dir="ltr">' + esc(cc.phone) + '</bdi>' : ''} / המייל</p>${evRows}${cc.more ? `<p class="small muted">ועוד ${cc.more} ישנות יותר</p>` : ''}${docRows}`,
+    false, `<span class="badge warn">${cc.events.length ? cc.events.length + ' פניות' : ''}${cc.events.length && docs.length ? ' · ' : ''}${docs.length ? docs.length + ' מסמכים' : ''}</span>`);
+}
 
 // =====================================================
 // 💰 גבייה — סכום שנחתם, תשלומים, יתרה, הודעת תשלום ללקוח (כמו במלך הקסטות)
@@ -869,7 +896,10 @@ PAGES.settings = {
     let h = `<section class="card"><h2>${esc(S.user.name)}</h2>
       <form id="pin-form"><div class="grid2"><div><label>קוד נוכחי</label><input name="current" inputmode="numeric" maxlength="4" type="password"></div>
       <div><label>קוד חדש</label><input name="pin" inputmode="numeric" maxlength="4" type="password"></div></div>
-      <div class="btn-row"><button class="btn sm" type="submit">החלף קוד</button><button class="btn ghost sm" type="button" id="logout">יציאה</button></div></form></section>`;
+      <div class="btn-row"><button class="btn sm" type="submit">החלף קוד</button><button class="btn ghost sm" type="button" id="logout">יציאה</button></div></form>
+      <label style="margin-top:14px">📲 וואטסאפ במכשיר הזה</label>
+      <div class="chips" id="wa-app">${[['', 'וואטסאפ רגיל'], ['business', 'וואטסאפ ביזנס']].map(([v, l]) => `<button type="button" class="chip${(load('ec_wa') || '') === v ? ' on' : ''}" data-wa="${v}">${l}</button>`).join('')}</div>
+      <p class="small muted" style="margin:4px 0 0">כל ההודעות והשיחות מהאפליקציה ייפתחו באפליקציה הזו (אנדרואיד).</p></section>`;
     if (can('sales')) {
       h += `<section class="card"><h2>💬 הודעות קבועות</h2><p class="small muted" style="margin-top:0">משתנים: {שם} {שם_פרטי} {תאריך} {מיקום} {קישור}</p>
         ${Object.keys(TEMPLATE_NAMES).map(id => `<label>${TEMPLATE_NAMES[id]}</label><textarea data-tpl="${id}" rows="${id === 'ensembles' ? 12 : 5}"></textarea>
@@ -881,6 +911,11 @@ PAGES.settings = {
       <div class="btn-row"><button class="btn ghost sm" id="morning-test">🔌 בדיקת חיבור</button></div><div id="morning-out"></div></section>`;
     el.innerHTML = h;
     $('#logout', el).addEventListener('click', logout);
+    $$('[data-wa]', el).forEach(b => b.addEventListener('click', () => {
+      store('ec_wa', b.dataset.wa || null);
+      $$('[data-wa]', el).forEach(x => x.classList.toggle('on', x === b));
+      toast(b.dataset.wa ? 'מעכשיו: וואטסאפ ביזנס ✅' : 'מעכשיו: וואטסאפ רגיל ✅', 'ok');
+    }));
     $('#pin-form', el).addEventListener('submit', async ev => {
       ev.preventDefault();
       busy(true);

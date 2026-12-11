@@ -34,7 +34,8 @@ function waLink(phone, text) {
   const p = String(phone || '').replace(/\D/g, '').replace(/^0/, '972');
   const q = [p ? 'phone=' + p : '', text ? 'text=' + encodeURIComponent(text) : ''].filter(Boolean).join('&');
   const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua)) return `intent://send?${q}#Intent;scheme=whatsapp;package=com.whatsapp;S.browser_fallback_url=${encodeURIComponent('https://wa.me/' + p + (text ? '?text=' + encodeURIComponent(text) : ''))};end`;
+  const pkg = load('ec_wa') === 'business' ? 'com.whatsapp.w4b' : 'com.whatsapp';
+  if (/Android/i.test(ua)) return `intent://send?${q}#Intent;scheme=whatsapp;package=${pkg};S.browser_fallback_url=${encodeURIComponent('https://wa.me/' + p + (text ? '?text=' + encodeURIComponent(text) : ''))};end`;
   if (/iPhone|iPad|iPod/i.test(ua)) return `whatsapp://send?${q}`;
   return `https://wa.me/${p}${text ? '?text=' + encodeURIComponent(text) : ''}`;
 }
