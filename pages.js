@@ -952,7 +952,7 @@ function drawCrew(card, data) {
   }));
   $('#crew-paste-open', card).addEventListener('click', () => {
     formBox.innerHTML = `<form class="sub-form"><h3 style="margin:14px 0 4px">📋 הדבקת רשימה</h3>
-      <p class="small muted" style="margin:0">שורה לכל אחד: <b>שם, תפקיד, כלי, טלפון</b> — תפקיד: נגן / הגברה / מנהל אירוע (בלי תפקיד = נגן). אפשר גם להדביק מגיליון.</p>
+      <p class="small muted" style="margin:0">שורה לכל אחד: <b>שם, תפקיד, כלי, טלפון</b> — תפקיד: נגן / הגברה / מנהל אירוע (בלי תפקיד = נגן). כמה תפקידים: <b>עמרי, נגן/הגברה/מנהל אירוע, גיטרה, 050…</b>. אפשר גם להדביק מגיליון.</p>
       <textarea name="text" rows="8" placeholder="יוסי כהן, נגן, סקסופון טנור, 0521234567&#10;אבי, הגברה, 0547654321&#10;רונית, מנהל אירוע, 0501112233"></textarea>
       <div class="btn-row"><button class="btn" type="submit">הוספה</button><button class="btn ghost" type="button" data-close>ביטול</button></div></form>`;
     const f = $('form', formBox);
