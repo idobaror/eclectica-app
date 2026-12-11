@@ -575,9 +575,12 @@ function crewMessage(d, a) {
   const players = c.assigned.filter(x => x.role === 'נגן').map(x => x.name + (x.instrument ? ' (' + x.instrument + ')' : ''));
   const sound = c.assigned.filter(x => x.role === 'הגברה').map(x => x.name + (x.phone ? ' ' + x.phone : ''));
   const mgr = c.assigned.filter(x => x.role === 'מנהל אירוע').map(x => x.name + (x.phone ? ' ' + x.phone : ''));
+  // אותו אדם בכמה תפקידים באירוע — כולם בהודעה אחת
+  const same = x => (x.phone && a && x.phone === a.phone) || (a && x.name === a.name);
+  const myRoles = a ? c.assigned.filter(same).map(x => x.role === 'נגן' && x.instrument ? x.instrument : x.role).filter((v, i, s) => s.indexOf(v) === i) : [];
   const lines = [
     a ? `היי ${a.name.split(' ')[0]}! 🎶` : 'היי כולם! 🎶',
-    `פרטי האירוע של אקלקטיקה${a && a.role ? ' (' + a.role + (a.instrument ? ' · ' + a.instrument : '') + ')' : ''}:`, '',
+    `פרטי האירוע של אקלקטיקה${myRoles.length ? ' (' + myRoles.join(' · ') + ')' : ''}:`, '',
     e.date ? `📅 ${fmtDate(e.date)}` : null,
     e.location ? `📍 ${e.location}` : null,
     e.stageTime ? `🎤 עלייה לנגינה: ${e.stageTime}` : null,
