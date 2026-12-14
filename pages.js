@@ -141,6 +141,7 @@ function billingCard(d) {
   const b = d.billing;
   if (!b) return '';
   const pct = b.total ? Math.min(100, Math.round(100 * b.paid / b.total)) : 0;
+  const mOn = !!(b.morning && b.morning.on && b.morning.types);
   const state = b.total == null ? (b.paidBeforeApp ? '<span class="badge ok">שולם (לפני האפליקציה)</span>' : '<span class="badge warn">לא הוזן סכום</span>')
     : b.balance <= 0 ? '<span class="badge ok">שולם במלואו</span>'
     : `<span class="badge bad">יתרה ${money(b.balance)}</span>`;
@@ -156,13 +157,16 @@ function billingCard(d) {
       <div class="pay-row"><div class="grow"><b>${money(p.amount)}</b> <span class="small muted">${esc(shortDate(p.date) || p.date)}${p.method ? ' · ' + esc(p.method) : ''}</span>
         <div class="small muted">${esc(p.note ? p.note + ' · ' : '')}נרשם ע"י ${esc(p.by)}</div></div>
         ${p.doc ? `<a class="btn sm ghost" href="${esc(p.doc.url)}" target="_blank" rel="noopener">🧾 ${esc(p.doc.number)}</a>`
-          : b.morning && b.morning.on ? `<button class="btn sm ghost" data-morning="${esc(p.id)}" title="הפקת ${esc(b.morning.docName)} במורנינג">🧾 הפק</button>` : ''}
+          : b.morning && b.morning.on ? `<button class="btn sm ghost" data-doc-pay-open="${esc(p.id)}" title="הפקת מסמך במורנינג על התשלום">🧾 הפק</button>` : ''}
         <button class="btn sm ghost" data-bill-cancel="${esc(p.id)}" aria-label="ביטול התשלום">✕</button></div>`).join('')}` : ''}
+    ${mOn ? docsSection(d) : ''}
     <div class="btn-row" style="margin-top:10px">
       <button class="btn sm" data-bill-open="pay">+ תשלום שהתקבל</button>
       <button class="btn ghost sm" data-bill-open="total">${b.total == null ? 'הזנת סכום שנחתם' : 'עדכון הסכום'}</button>
       ${b.total != null ? '<button class="btn ghost sm" data-bill-open="msg">📲 הודעת תשלום ללקוח</button>' : ''}
+      ${mOn ? '<button class="btn ghost sm" data-doc-open>🧾 הפקת מסמך</button>' : ''}
     </div>
+    ${mOn ? docForm(d) : ''}
     ${b.total != null ? `<form id="bill-msg" hidden>
       <label>ההודעה (אפשר לערוך לפני השליחה)</label>
       <textarea name="text" rows="10">${esc(paymentMessage(d))}</textarea>
@@ -185,6 +189,42 @@ function billingCard(d) {
   </section>`;
 }
 
+// 🧾 מסמכים שהופקו במורנינג + על שם מי מפיקים
+function docsSection(d) {
+  const b = d.billing, m = b.morning, inv = b.invoiceTo || {};
+  const rows = (b.docs || []).map(x => `<div class="pay-row"><div class="grow"><a href="${esc(x.url)}" target="_blank" rel="noopener"><b>${esc(x.typeName)} ${esc(x.number)}</b></a>
+      <span class="small muted">${money(x.amount)}${x.date ? ' · ' + esc(shortDate(x.date) || x.date) : ''}</span>
+      ${x.children && x.children.length ? `<div class="small muted">↪️ הופק ממנו: ${esc(x.children.join(', '))}</div>` : ''}</div>
+      ${(m.from[x.type] || []).length && x.id ? `<button class="btn sm ghost" data-doc-from="${esc(x.id)}">↪️ הפק מתוכו</button>` : ''}</div>`).join('');
+  return `<h3 class="small muted" style="margin:14px 0 4px">🧾 מסמכים במורנינג</h3>
+    <p class="small" style="margin:0 0 4px">יופקו על שם: <b>${esc(inv.name || d.event.name)}</b>${inv.taxId ? ' · ח.פ <bdi dir="ltr">' + esc(inv.taxId) + '</bdi>' : ' <span class="muted">· בלי ח.פ</span>'}
+      <button type="button" class="btn ghost sm" data-bill-open="inv" style="padding:2px 8px">✏️ שם וח.פ</button></p>
+    <form id="bill-inv" hidden>
+      <label>שם על המסמכים</label><input name="name" maxlength="120" value="${esc(inv.name || '')}" placeholder="${esc(d.event.name)} (ריק = שם האירוע)">
+      <label>ח.פ / ע.מ / ת.ז <span class="small muted">(לא חובה)</span></label><input name="taxId" inputmode="numeric" dir="ltr" maxlength="11" value="${esc(inv.taxId || '')}">
+      <div class="btn-row"><button class="btn" type="submit">שמירה</button><button class="btn ghost" type="button" data-bill-close>ביטול</button></div>
+    </form>
+    ${rows || '<p class="small muted" style="margin:0">עוד לא הופקו מסמכים לאירוע</p>'}`;
+}
+function docForm(d) {
+  const b = d.billing, m = b.morning;
+  const payable = b.payments.filter(p => !p.doc);
+  return `<form id="bill-doc" hidden>
+    <input type="hidden" name="type"><input type="hidden" name="fromDoc"><input type="hidden" name="billId">
+    <p class="small" id="doc-from-note" style="margin:0 0 6px" hidden></p>
+    <label>סוג המסמך</label>
+    <div class="chips">${m.types.map(t => `<button type="button" class="chip" data-doc-type="${t.type}">${esc(t.name)}</button>`).join('')}</div>
+    <div id="doc-amount" hidden><label>סכום — כולל מע"מ</label><input name="amount" inputmode="decimal" dir="ltr"></div>
+    <div id="doc-pay" hidden><label>על איזה תשלום</label>
+      ${payable.length ? `<div class="chips">${payable.map(p => `<button type="button" class="chip" data-doc-bill="${esc(p.id)}"${m.noAuto.indexOf(p.method || '') >= 0 ? ' disabled title="צ׳ק/אחר/בלי אמצעי — מפיקים ידנית במורנינג"' : ''}>${money(p.amount)} · ${esc(shortDate(p.date) || p.date)}${p.method ? ' · ' + esc(p.method) : ' · בלי אמצעי'}</button>`).join('')}</div>` : ''}
+      <p class="small muted" style="margin:4px 0 0">${payable.length ? 'חשבונית מס/קבלה וקבלה מופקות על תשלום שנרשם.' : 'אין תשלום שעוד לא הופק לו מסמך —'} תשלום חדש? קודם "+ תשלום שהתקבל".</p></div>
+    <label>הערה במסמך <span class="small muted">(לא חובה)</span></label><input name="note" maxlength="300">
+    ${d.event.email ? `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="email" style="width:auto"> לשלוח במייל ללקוח (${esc(d.event.email)})</label>` : ''}
+    <p class="small muted" style="margin:6px 0 0">תיאור המסמך: ${esc(d.event.name)}${d.event.date ? ' — ' + esc(shortDate(d.event.date)) : ''}</p>
+    <div class="btn-row"><button class="btn" type="submit">🧾 הפקה במורנינג</button><button class="btn ghost" type="button" data-bill-close>ביטול</button></div>
+  </form>`;
+}
+
 function paymentMessage(d) {
   const e = d.event, b = d.billing;
   const when = e.date ? ' ב-' + shortDate(e.date) : '';
@@ -195,16 +235,74 @@ function paymentMessage(d) {
     '*פרטים להעברה:*', b.bank, '', 'תודה! לכל שאלה אנחנו כאן 🙏', 'אקלקטיקה'].join('\n');
 }
 
+function bindDocForm(card, d, forms, redraw) {
+  const f = forms.doc, m = d.billing.morning, el = f.elements;
+  const docs = d.billing.docs || [];
+  const setType = t => {
+    el.type.value = t || '';
+    $$('[data-doc-type]', f).forEach(c => c.classList.toggle('on', c.dataset.docType === String(t)));
+    const ty = m.types.find(x => String(x.type) === String(t));
+    $('#doc-amount', f).hidden = !ty || ty.pay;
+    $('#doc-pay', f).hidden = !ty || !ty.pay;
+  };
+  const setBill = id => { el.billId.value = id || ''; $$('[data-doc-bill]', f).forEach(c => c.classList.toggle('on', c.dataset.docBill === id)); };
+  const open = o => {
+    Object.values(forms).forEach(x => { if (x) x.hidden = x !== f; });
+    const from = o.from ? docs.find(x => x.id === o.from) : null;
+    const allowed = from ? (m.from[from.type] || []) : m.types.map(t => t.type);
+    el.fromDoc.value = from ? from.id : '';
+    const note = $('#doc-from-note', f);
+    note.hidden = !from; note.innerHTML = from ? `↪️ מתוך <b>${esc(from.typeName)} ${esc(from.number)}</b> (${money(from.amount)}) — יקושר אליו במורנינג` : '';
+    $$('[data-doc-type]', f).forEach(c => { c.hidden = allowed.indexOf(Number(c.dataset.docType)) < 0; });
+    const b = d.billing;
+    el.amount.value = from ? from.amount : (b.balance > 0 ? b.balance : (b.total || ''));
+    setBill(o.bill || '');
+    setType(o.type || (from ? allowed[allowed.length > 1 ? 1 : 0] : ''));
+    f.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  $$('[data-doc-type]', f).forEach(c => c.addEventListener('click', () => setType(c.dataset.docType)));
+  $$('[data-doc-bill]', f).forEach(c => c.addEventListener('click', () => setBill(c.dataset.docBill)));
+  $$('[data-doc-open]', card).forEach(b => b.addEventListener('click', () => open({})));
+  $$('[data-doc-from]', card).forEach(b => b.addEventListener('click', () => open({ from: b.dataset.docFrom })));
+  $$('[data-doc-pay-open]', card).forEach(b => b.addEventListener('click', () => {
+    const p = d.billing.payments.find(x => x.id === b.dataset.docPayOpen);
+    if (m.noAuto.indexOf(p.method || '') >= 0) return toast(`לתשלום ${p.method ? 'ב' + p.method : 'בלי אמצעי תשלום'} — מפיקים ידנית במורנינג (או בטל ורשום מחדש עם אמצעי)`, 'bad');
+    open({ type: m.defType, bill: p.id });
+  }));
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const ty = m.types.find(x => String(x.type) === el.type.value);
+    if (!ty) return toast('בחר סוג מסמך', 'bad');
+    let amount;
+    if (ty.pay) {
+      const p = d.billing.payments.find(x => x.id === el.billId.value);
+      if (!p) return toast('בחר על איזה תשלום', 'bad');
+      amount = p.amount;
+    } else {
+      amount = Number(String(el.amount.value).replace(/[^\d.]/g, ''));
+      if (!amount) return toast('סכום לא תקין', 'bad');
+    }
+    const from = docs.find(x => x.id === el.fromDoc.value);
+    if (!confirm(`להפיק ${ty.name} במורנינג על ${money(amount)}${from ? ' מתוך ' + from.typeName + ' ' + from.number : ''}?\nזה מסמך חשבונאי אמיתי.`)) return;
+    busy(true, 'מפיק במורנינג…');
+    try {
+      const r = await api('morning_issue', { id: d.event.id, type: ty.type, amount, billId: ty.pay ? el.billId.value : '', fromDoc: el.fromDoc.value, note: el.note.value, email: !!(el.email && el.email.checked) });
+      redraw(r); toast(`${ty.name} ${r.doc.number} הופקה ✅`, 'ok');
+      if (r.doc.url) window.open(r.doc.url, '_blank');
+    } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
+  });
+}
+
 function bindBilling(el, d) {
   const card = $('#bill-card', el);
   if (!card) return;
   const e = d.event;
   FK.bind(card);
   const redraw = b => { d.billing = b; card.outerHTML = billingCard(d); bindBilling(el, d); };
-  const forms = { pay: $('#bill-pay', card), total: $('#bill-total', card), msg: $('#bill-msg', card) };
+  const forms = { pay: $('#bill-pay', card), total: $('#bill-total', card), msg: $('#bill-msg', card), inv: $('#bill-inv', card), doc: $('#bill-doc', card) };
   $$('[data-bill-open]', card).forEach(btn => btn.addEventListener('click', () => {
     Object.keys(forms).forEach(k => { if (forms[k]) forms[k].hidden = k !== btn.dataset.billOpen; });
-    const f = forms[btn.dataset.billOpen].querySelector('input, textarea'); if (f) f.focus();
+    const f = forms[btn.dataset.billOpen].querySelector('input:not([type=hidden]), textarea'); if (f) f.focus();
   }));
   $$('[data-bill-close]', card).forEach(btn => btn.addEventListener('click', () => Object.values(forms).forEach(f => { if (f) f.hidden = true; })));
   if (forms.msg) {
@@ -229,19 +327,8 @@ function bindBilling(el, d) {
   });
   submit(forms.pay, 'billing_add_payment', 'התשלום נרשם ✅');
   submit(forms.total, 'billing_set_total', 'הסכום נשמר ✅');
-  $$('[data-morning]', card).forEach(btn => btn.addEventListener('click', async () => {
-    const p = d.billing.payments.find(x => x.id === btn.dataset.morning);
-    const m = d.billing.morning;
-    if (m.noAuto.indexOf(p.method || '') >= 0) return toast(`לתשלום ${p.method ? 'ב' + p.method : 'בלי אמצעי תשלום'} — מפיקים ידנית במורנינג (או בטל ורשום מחדש עם אמצעי)`, 'bad');
-    if (!confirm(`להפיק ${m.docName} במורנינג על ${money(p.amount)} (${p.method})?\nזה מסמך חשבונאי אמיתי.`)) return;
-    const email = e.email && confirm(`לשלוח את המסמך גם במייל ללקוח (${e.email})?`);
-    busy(true, 'מפיק במורנינג…');
-    try {
-      const r = await api('morning_receipt', { id: e.id, billId: p.id, email: !!email });
-      redraw(r); toast(`${m.docName} ${r.doc.number} הופקה ✅`, 'ok');
-      if (r.doc.url) window.open(r.doc.url, '_blank');
-    } catch (err) { toast(err.message, 'bad'); } finally { busy(false); }
-  }));
+  if (forms.inv) submit(forms.inv, 'billing_invoice_to', 'נשמר — המסמכים הבאים יופקו על השם הזה ✅');
+  if (forms.doc) bindDocForm(card, d, forms, redraw);
   $$('[data-bill-cancel]', card).forEach(btn => btn.addEventListener('click', async () => {
     const p = d.billing.payments.find(x => x.id === btn.dataset.billCancel);
     if (!confirm(`לבטל את התשלום של ${money(p.amount)}?` + (p.doc ? `\nשים לב: המסמך במורנינג (${p.doc.number}) לא מבוטל — צריך להפיק חשבונית זיכוי במורנינג.` : ''))) return;
@@ -266,6 +353,7 @@ function detailsCard(d) {
     </dl>
     <div class="btn-row">
       ${e.phone ? `<a class="btn wa sm" href="${waLink(e.phone)}" target="_blank">וואטסאפ</a><a class="btn ghost sm" href="tel:${esc(e.phone)}">📞 חייג</a>` : ''}
+      <button class="btn ghost sm" id="ev-copy">📋 העתק פרטים</button>
       ${d.canEdit.length ? '<button class="btn ghost sm" id="ev-edit-open">✏️ עריכה</button>' : ''}
     </div>
     ${d.canEdit.length ? `<form id="ev-form" hidden>
@@ -284,6 +372,30 @@ function detailsCard(d) {
   </section>`;
 }
 
+// 📋 העתק פרטים — כל המידע על האירוע לשליחה לצוות (בלי מחיר וגבייה)
+function eventCopyText(d) {
+  const e = d.event, c = d.crew;
+  const crew = c && c.assigned && c.assigned.length ? ['👥 צוות:', ...c.assigned.map(a => `• ${a.role}: ${a.name}${a.instrument ? ' (' + a.instrument + ')' : ''}${a.phone ? ' ' + a.phone : ''}`)] : [];
+  return [
+    `🎶 *${e.name}*`,
+    `לכל הפרטים: ${location.origin}${location.pathname}#/event/${encodeURIComponent(e.id)}`, '',
+    e.date ? `📅 ${fmtDate(e.date)}` : null,
+    e.startTime ? `⏰ תחילת האירוע (אורחים): ${e.startTime}` : null,
+    e.stageTime ? `🎤 עלייה לנגינה: ${e.stageTime}` : null,
+    e.location ? `📍 ${e.location}` : null,
+    e.celebrating ? `🎉 ${e.celebrating}` : null,
+    e.ensemble ? `🎻 הרכב: ${e.ensemble}` : null,
+    e.clientType ? `👤 ${e.clientType}` : null,
+    e.phone ? `📞 איש קשר: ${e.phone}` : null,
+    e.email ? `✉️ ${e.email}` : null,
+    e.owner ? `📋 אחראי: ${e.owner}` : null,
+    e.status ? `🏷️ סטטוס: ${e.status}` : null,
+    ...crew,
+    e.chartsFolder ? `📁 צ'ארטים: ${e.chartsFolder}` : null,
+    e.notes ? `📝 הערות: ${e.notes}` : null
+  ].filter(l => l !== null).join('\n');
+}
+
 function bindDetails(el, d) {
   const e = d.event;
   const st = $('#ev-status', el);
@@ -293,6 +405,8 @@ function bindDetails(el, d) {
     try { rerender(el, await api('event_update', { id: e.id, fields: { status: st.value } })); toast('הסטטוס עודכן ✅', 'ok'); }
     catch (err) { st.value = e.status; toast(err.message, 'bad'); } finally { busy(false); }
   });
+  const cp = $('#ev-copy', el);
+  if (cp) cp.addEventListener('click', async () => toast(await copyText(eventCopyText(d)) ? 'הפרטים הועתקו — הדבק לצוות 📋' : 'לא הצלחתי להעתיק', 'ok'));
   const form = $('#ev-form', el), open = $('#ev-edit-open', el);
   if (!form) return;
   FK.bind(form);
