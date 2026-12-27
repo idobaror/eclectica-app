@@ -1005,9 +1005,7 @@ PAGES.settings = {
       <form id="pin-form"><div class="grid2"><div><label>קוד נוכחי</label><input name="current" inputmode="numeric" maxlength="4" type="password"></div>
       <div><label>קוד חדש</label><input name="pin" inputmode="numeric" maxlength="4" type="password"></div></div>
       <div class="btn-row"><button class="btn sm" type="submit">החלף קוד</button><button class="btn ghost sm" type="button" id="logout">יציאה</button></div></form>
-      <label style="margin-top:14px">📲 וואטסאפ במכשיר הזה</label>
-      <div class="chips" id="wa-app">${[['', 'וואטסאפ רגיל'], ['business', 'וואטסאפ ביזנס']].map(([v, l]) => `<button type="button" class="chip${(load('ec_wa') || '') === v ? ' on' : ''}" data-wa="${v}">${l}</button>`).join('')}</div>
-      <p class="small muted" style="margin:4px 0 0">כל ההודעות והשיחות מהאפליקציה ייפתחו באפליקציה הזו (אנדרואיד).</p></section>`;
+      <p class="small muted" style="margin:14px 0 0">📲 הודעות ושיחות מהאפליקציה נפתחות תמיד בוואטסאפ ביזנס.</p></section>`;
     if (can('sales')) {
       h += `<section class="card"><h2>💬 הודעות קבועות</h2><p class="small muted" style="margin-top:0">משתנים: {שם} {שם_פרטי} {תאריך} {מיקום} {קישור}</p>
         ${Object.keys(TEMPLATE_NAMES).map(id => `<label>${TEMPLATE_NAMES[id]}</label><textarea data-tpl="${id}" rows="${id === 'ensembles' ? 12 : 5}"></textarea>
@@ -1019,11 +1017,6 @@ PAGES.settings = {
       <div class="btn-row"><button class="btn ghost sm" id="morning-test">🔌 בדיקת חיבור</button></div><div id="morning-out"></div></section>`;
     el.innerHTML = h;
     $('#logout', el).addEventListener('click', logout);
-    $$('[data-wa]', el).forEach(b => b.addEventListener('click', () => {
-      store('ec_wa', b.dataset.wa || null);
-      $$('[data-wa]', el).forEach(x => x.classList.toggle('on', x === b));
-      toast(b.dataset.wa ? 'מעכשיו: וואטסאפ ביזנס ✅' : 'מעכשיו: וואטסאפ רגיל ✅', 'ok');
-    }));
     $('#pin-form', el).addEventListener('submit', async ev => {
       ev.preventDefault();
       busy(true);
