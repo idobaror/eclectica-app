@@ -33,6 +33,7 @@
       </div>
       <label for="location">מיקום</label><input id="location" name="location" placeholder="שם המקום / עיר">
       <label for="celebrating">מה חוגגים?</label><input id="celebrating" name="celebrating" placeholder="חתונה, בר מצווה, אירוע חברה…">
+      <label for="guests">כמה אורחים בערך?</label><input id="guests" name="guests" inputmode="numeric" placeholder="למשל: 250">
       <label>אני…</label>
       <div class="chips" id="ct"><button type="button" class="chip" data-v="לקוח/ה">חוגג/ת (לקוח/ה)</button><button type="button" class="chip" data-v="מפיק/ה">מפיק/ה</button></div>
       <label for="email">מייל (לא חובה)</label><input id="email" name="email" type="email" dir="ltr" autocomplete="email">
@@ -86,7 +87,7 @@
         ev.preventDefault();
         err.hidden = true;
         var fields = { clientType: ct };
-        ['name', 'phone', 'date', 'startTime', 'stageTime', 'location', 'celebrating', 'email', 'notes'].forEach(function (k) { fields[k] = f[k].value.trim(); });
+        ['name', 'phone', 'date', 'startTime', 'stageTime', 'location', 'celebrating', 'guests', 'email', 'notes'].forEach(function (k) { fields[k] = f[k].value.trim(); });
         var bad = FK.check(f);
         if (bad) { err.textContent = bad; err.hidden = false; return; }
         if (!fields.name || !fields.phone || !fields.date) { err.textContent = 'נא למלא שם, טלפון ותאריך'; err.hidden = false; return; }

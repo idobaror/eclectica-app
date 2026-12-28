@@ -88,7 +88,7 @@ const CLIENT_TYPE_OPTS = [{ v: 'לקוח/ה', label: '1. לקוח' }, { v: 'מפ
 const SOURCE_OPTS = ['פייסבוק', 'אינסטגרם', 'פה לאוזן'].map(v => ({ v, label: v }));
 const TIME_SUB = { startTime: 'מתי מגיעים האורחים', stageTime: 'מתי אנחנו מתחילים לנגן' };
 const FIELD_LABELS = { name: 'שם', phone: 'טלפון', email: 'מייל', clientType: 'לקוח/מפיק', date: 'תאריך', startTime: 'תחילת האירוע', stageTime: 'שעת עלייה רצויה',
-  location: 'מיקום', celebrating: 'מה חוגגים', ensemble: 'הרכב', notes: 'הערות', owner: 'אחראי', price: 'מחיר (לפני מע"מ)', source: 'מקור' };
+  location: 'מיקום', celebrating: 'מה חוגגים', guests: 'כמות אורחים', ensemble: 'הרכב', notes: 'הערות', owner: 'אחראי', price: 'מחיר (לפני מע"מ)', source: 'מקור' };
 
 function renderEvent(el, d) {
   const e = d.event;
@@ -347,7 +347,7 @@ function detailsCard(d) {
     <div class="card-head"><h2>${esc(e.name)}</h2>${ed('status') ? `<select id="ev-status" style="width:auto;padding:6px 10px">${optionsHtml(d.statusOptions, e.status)}</select>` : statusBadge(e.status)}</div>
     <dl class="kv">
       ${row('date', esc(fmtDate(e.date)))}${row('startTime', esc(e.startTime))}${row('stageTime', esc(e.stageTime))}${row('location', esc(e.location))}
-      ${row('celebrating', esc(e.celebrating))}${row('clientType', esc(e.clientType))}${row('ensemble', esc(e.ensemble))}${e.campaign ? `<dt>קמפיין</dt><dd>📈 ${esc(e.campaign)}</dd>` : ''}
+      ${row('celebrating', esc(e.celebrating))}${row('guests', esc(e.guests))}${row('clientType', esc(e.clientType))}${row('ensemble', esc(e.ensemble))}${e.campaign ? `<dt>קמפיין</dt><dd>📈 ${esc(e.campaign)}</dd>` : ''}
       ${row('price', e.price ? '₪' + Number(e.price).toLocaleString('he-IL') : '')}${row('owner', esc(e.owner))}${row('phone', e.phone ? `<a href="tel:${esc(e.phone)}" dir="ltr">${esc(e.phone)}</a>` : '')}
       ${row('email', esc(e.email))}${row('notes', esc(e.notes))}${row('source', esc(e.source))}
     </dl>
@@ -363,7 +363,7 @@ function detailsCard(d) {
       <div class="grid2"><div><label>${FIELD_LABELS.startTime}</label>${FK.time('startTime', e.startTime, { disabled: !ed('startTime') })}<div class="fk-sub">${TIME_SUB.startTime}</div></div>
         <div><label>${FIELD_LABELS.stageTime}</label>${FK.time('stageTime', e.stageTime, { disabled: !ed('stageTime') })}<div class="fk-sub">${TIME_SUB.stageTime}</div></div></div>
       <label>אני ה…</label>${FK.choice('clientType', CLIENT_TYPE_OPTS, e.clientType, { disabled: !ed('clientType') })}
-      ${input('location')}${input('celebrating')}${input('ensemble')}
+      ${input('location')}${input('celebrating')}${input('guests')}${input('ensemble')}
       ${ed('source') ? `<label>${FIELD_LABELS.source} <span class="small muted">(לא חובה)</span></label>${FK.choice('source', SOURCE_OPTS, e.source === 'ידני' || e.source === 'טופס' ? '' : e.source, { other: 'אחר', otherPlaceholder: 'מאיפה הגיע/ה?', keep: e.source || '' })}` : ''}
       ${ed('price') ? input('price') : ''}${ed('owner') ? input('owner') : ''}
       <div><label>${FIELD_LABELS.notes}</label><textarea name="notes" rows="3"${ed('notes') ? '' : ' disabled'}>${esc(e.notes || '')}</textarea></div>
@@ -384,6 +384,7 @@ function eventCopyText(d) {
     e.stageTime ? `🎤 עלייה לנגינה: ${e.stageTime}` : null,
     e.location ? `📍 ${e.location}` : null,
     e.celebrating ? `🎉 ${e.celebrating}` : null,
+    e.guests ? `👥 ${e.guests} אורחים` : null,
     e.ensemble ? `🎻 הרכב: ${e.ensemble}` : null,
     e.clientType ? `👤 ${e.clientType}` : null,
     e.phone ? `📞 איש קשר: ${e.phone}` : null,
@@ -973,7 +974,7 @@ PAGES.new = {
       <label>תאריך האירוע</label>${FK.date('date', '')}
       <div class="grid2"><div><label>תחילת האירוע</label>${FK.time('startTime', '')}<div class="fk-sub">${TIME_SUB.startTime}</div></div>
         <div><label>שעת עלייה</label>${FK.time('stageTime', '')}<div class="fk-sub">${TIME_SUB.stageTime}</div></div></div>
-      <label>מיקום</label><input name="location"><label>מה חוגגים</label><input name="celebrating">
+      <label>מיקום</label><input name="location"><label>מה חוגגים</label><input name="celebrating"><label>כמות אורחים</label><input name="guests" inputmode="numeric">
       <label>אני ה…</label>${FK.choice('clientType', CLIENT_TYPE_OPTS, '')}
       <label>מקור <span class="small muted">(לא חובה)</span></label>${FK.choice('source', SOURCE_OPTS, '', { other: 'אחר', otherPlaceholder: 'מאיפה הגיע/ה?' })}
       <label>הערות</label><textarea name="notes" rows="2"></textarea>
