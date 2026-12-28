@@ -84,6 +84,11 @@ let loginUsers = [];
 async function showLogin(errMsg) {
   $('#app').hidden = true; $('#login').hidden = false;
   setLoginError(errMsg);
+  // 🧪 מחובר לסביבת הבדיקה — הקודים שם שונים מהייצור. מראים את זה כבר במסך הכניסה
+  let envNote = $('#login-env');
+  if (!envNote) { envNote = document.createElement('p'); envNote.id = 'login-env'; envNote.className = 'small'; envNote.style.cssText = 'margin:8px 0 0;font-weight:700;color:#b45309'; $('#login-body').before(envNote); }
+  envNote.hidden = !CFG.TEST;
+  envNote.innerHTML = CFG.TEST ? '🧪 סביבת בדיקה (הקודים כאן שונים מהאמיתיים) — <a href="?test=0">מעבר לאפליקציה האמיתית</a>' : '';
   const box = $('#login-body');
   box.innerHTML = '<div class="spinner"></div>';
   try { loginUsers = await api('users_public'); }
